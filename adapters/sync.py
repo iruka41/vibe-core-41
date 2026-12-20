@@ -34,7 +34,6 @@ MANIFEST_REL = ".vibe-core/manifest.json"
 AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
-COPIED_CODE_MAP_REL = ".agents/tools/code_map.py"
 
 IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store"})
 IGNORED_COPY_SUFFIXES = (".pyc", ".pyo", ".pyd")
@@ -341,6 +340,21 @@ def _build_hooks_json(
     return _normalize_lf(rendered).encode("utf-8")
 
 
+def _collect_core_tools(harness_root: Path) -> dict[str, bytes]:
+    tools_dir = harness_root / "core" / "tools"
+    if not tools_dir.is_dir():
+        return {}
+    desired: dict[str, bytes] = {}
+    for tool_path in sorted(tools_dir.glob("*.py"), key=lambda p: p.name):
+        if not tool_path.is_file():
+            continue
+        dest_rel = f".agents/tools/{tool_path.name}"
+        desired[dest_rel] = _normalize_lf(tool_path.read_text(encoding="utf-8-sig")).encode(
+            "utf-8"
+        )
+    return desired
+
+
 def _load_previous_managed_files(project_root: Path) -> set[str]:
     managed_path = project_root / MANAGED_MANIFEST_REL
     if not managed_path.is_file():
@@ -437,12 +451,7 @@ def _compute_plan(
         )
 
     if hook_mode == "copy":
-        code_map_src = harness_root / "core" / "tools" / "code_map.py"
-        if not code_map_src.is_file():
-            raise SyncError(f"Code map tool not found: {code_map_src}")
-        desired[COPIED_CODE_MAP_REL] = _normalize_lf(
-            code_map_src.read_text(encoding="utf-8")
-        ).encode("utf-8")
+        desired.update(_collect_core_tools(harness_root))
 
     managed_files = sorted(desired.keys())
     desired[MANAGED_MANIFEST_REL] = _build_managed_manifest(version, hook_mode, managed_files)

@@ -10,20 +10,25 @@ vibe-core-41/
 ├── VERSION                         # 0.1.0-alpha
 ├── core/
 │   ├── rules/
-│   │   └── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
+│   │   ├── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
+│   │   └── 10-anti-ai-slop.md      # 범용 안티-AI-슬롭 디자인 가드레일 규칙
 │   ├── skills/
 │   │   ├── code-map/
 │   │   │   └── SKILL.md            # 코드 지도·시각화·역의존 영향 분석 안내 스킬
+│   │   ├── design-lint/
+│   │   │   └── SKILL.md            # UI 작성·수정 후 design_lint.py 점검 안내 스킬
 │   │   └── vibe-core-ping/
 │   │       └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
 │   ├── hooks/
 │   │   └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
 │   └── tools/
-│       └── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
+│       ├── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
+│       └── design_lint.py          # 표준 라이브러리 안티-AI-슬롭 정적 점검 CLI
 ├── adapters/
-│   └── sync.py                     # 규칙·스킬·훅 동기화 CLI (--dry-run / --apply / --check)
+│   └── sync.py                     # 규칙·스킬·훅·도구 동기화 CLI (--dry-run / --apply / --check)
 └── tests/
     ├── test_code_map.py            # unittest: 파싱·초과 줄·순환 의존·역추적·HTML/MD 생성 검증
+    ├── test_design_lint.py         # unittest: 11개 규칙 탐지·오탐 방지·baseline·--changed 검증
     ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
     └── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
 ```
@@ -53,7 +58,7 @@ vibe-core-41/
 
 - `hook_mode`:
   - `"relative"`(기본): `.agents/` 기준으로 `../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `.agents/tools/code_map.py`를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `core/tools/*.py`(`.agents/tools/code_map.py`, `.agents/tools/design_lint.py`)를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
 
 ### `.vibe-core/policy.json` (선택)
 
@@ -64,7 +69,11 @@ vibe-core-41/
   "protected_paths": ["secrets/*.env"],
   "deny_commands": ["rm -rf /"],
   "force_ask_commands": ["deploy prod"],
-  "ask_commands": ["npm publish"]
+  "ask_commands": ["npm publish"],
+  "design_lint": {
+    "ignore_rules": ["button-arrow"],
+    "ignore_paths": ["legacy/**"]
+  }
 }
 ```
 
@@ -93,6 +102,28 @@ python core/tools/code_map.py --project . --impact path/to/file.py
 - **진단**: `--max-lines`(기본 `700`) 초과 파일 목록과 3색 DFS 기반 순환 의존(`cycles`)을 탐지합니다.
 - **산출물**(UTF-8 무BOM + LF): `code-map.json`(전체 노드·간선·경고), `CODE_MAP.md`(통계·경고·Mermaid `flowchart LR`·폴더별 요약), `code-map.html`(외부 CDN 없는 단일 자급자족 SVG 시각화, 검색·필터·우측 상세 패널).
 - macOS/Linux에서는 `python` 대신 `python3`를 사용합니다.
+
+## `design_lint.py` 안티-AI-슬롭 가드레일
+
+특정 테마·색상·`DESIGN.md`에 종속되지 않는 범용 가드레일입니다. `core/rules/10-anti-ai-slop.md`는 항상 프로젝트 기존 디자인 토큰·문서와 사용자 요청을 최우선으로 따르며, `core/tools/design_lint.py`는 외부 패키지·Node 의존성 없이 `python -S`와 UTF-8 BOM(`utf-8-sig`) 환경에서 동작합니다. `design-lint` 스킬(`core/skills/design-lint/SKILL.md`)은 UI 작성·수정 직후 점검 명령 실행을 안내합니다.
+
+```bash
+# 변경된 UI 파일만 점검 (기본 경고 전용, exit 0)
+python core/tools/design_lint.py --project . --changed
+
+# 전체 점검 / JSON 출력 / 엄격 모드(경고 시 exit 1)
+python core/tools/design_lint.py --project .
+python core/tools/design_lint.py --project . --changed --json
+python core/tools/design_lint.py --project . --changed --strict
+
+# 기준선 저장 및 신규 경고만 보고
+python core/tools/design_lint.py --project . --write-baseline .vibe-core/design-lint-baseline.json
+python core/tools/design_lint.py --project . --baseline .vibe-core/design-lint-baseline.json
+```
+
+- **대상 확장자**: `.html`, `.css`, `.scss`, `.jsx`, `.tsx`, `.vue`, `.svelte` (무시 폴더 제외).
+- **탐지 규칙 (11종)**: `transition-all`, `gradient-text`, `purple-gradient`, `neon-glow`, `decorative-radial`, `uppercase-eyebrow`, `emoji-as-icon`, `outline-none-no-focus`, `button-arrow`, `middledot-chain`, `card-side-stripe`.
+- 프로젝트별 예외는 `.vibe-core/policy.json`의 선택적 `design_lint`(`ignore_rules`, `ignore_paths`)로 지정합니다.
 
 ## `adapters/sync.py` 사용법
 

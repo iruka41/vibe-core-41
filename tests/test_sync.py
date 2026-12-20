@@ -80,6 +80,7 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("<!-- vibe-core:project-rules:start -->", agents_text)
             self.assertIn("<!-- vibe-core:project-rules:end -->", agents_text)
             self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
+            self.assertIn("안티-AI-슬롭 디자인 가드레일", agents_text)
             self.assertIn("테스트 규칙이다.", agents_text)
 
             skill_path = project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md"
@@ -88,6 +89,9 @@ class SyncAdapterTests(unittest.TestCase):
             code_map_skill = project / ".agents" / "skills" / "code-map" / "SKILL.md"
             self.assertTrue(code_map_skill.is_file())
             self.assertIn("name: code-map", code_map_skill.read_text(encoding="utf-8"))
+            design_lint_skill = project / ".agents" / "skills" / "design-lint" / "SKILL.md"
+            self.assertTrue(design_lint_skill.is_file())
+            self.assertIn("name: design-lint", design_lint_skill.read_text(encoding="utf-8"))
 
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
@@ -96,6 +100,7 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn(".agents/hooks.json", managed["files"])
             self.assertIn(".agents/skills/vibe-core-ping/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/code-map/SKILL.md", managed["files"])
+            self.assertIn(".agents/skills/design-lint/SKILL.md", managed["files"])
 
             proc_check_ok = _run_sync("--project", str(project), "--check")
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
@@ -192,13 +197,16 @@ class SyncAdapterTests(unittest.TestCase):
 
             copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
             copied_tool = project / ".agents" / "tools" / "code_map.py"
+            copied_lint = project / ".agents" / "tools" / "design_lint.py"
             self.assertTrue(copied_hook.is_file())
             self.assertTrue(copied_tool.is_file())
+            self.assertTrue(copied_lint.is_file())
 
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
             )
             self.assertIn(".agents/tools/code_map.py", managed["files"])
+            self.assertIn(".agents/tools/design_lint.py", managed["files"])
 
             tool_proc = subprocess.run(
                 [sys.executable, "-S", str(copied_tool), "--project", str(project)],
@@ -241,6 +249,7 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertFalse(copied_hook.exists())
             self.assertFalse((project / ".agents" / "hooks").exists())
             self.assertFalse(copied_tool.exists())
+            self.assertFalse(copied_lint.exists())
             self.assertFalse((project / ".agents" / "tools").exists())
 
     def test_tools_ownership_protection_in_copy_mode(self) -> None:

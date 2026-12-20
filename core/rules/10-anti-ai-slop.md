@@ -16,3 +16,4 @@
 - 본문 텍스트 대비는 4.5:1 이상을 유지하고, 대체 표시 없는 `outline: none` / `outline-none` 제거를 금지한다.
 - `transition: all` / `transition-all` 대신 필요한 속성만 전환하고 `prefers-reduced-motion`을 존중한다.
 - 데이터 화면은 빈 상태·로딩 상태·오류 상태를 빠짐없이 처리한다.
+- 표·KPI의 숫자 데이터는 고정폭 숫자(`tabular-nums`)를 쓰고, 표의 숫자 열은 오른쪽 정렬해 자릿수를 맞춘다.

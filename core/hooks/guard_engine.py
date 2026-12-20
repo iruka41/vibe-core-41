@@ -165,7 +165,7 @@ def load_policy(project_root: Path | None) -> dict[str, list[str]]:
         return empty
 
     try:
-        raw = policy_path.read_text(encoding="utf-8")
+        raw = policy_path.read_text(encoding="utf-8-sig")
         data = json.loads(raw)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         _warn(f"Failed to load {policy_path}: {exc}; falling back to built-in rules.")
@@ -330,7 +330,7 @@ def evaluate_tool_call(
 def main() -> int:
     try:
         raw_bytes = sys.stdin.buffer.read()
-        raw_text = raw_bytes.decode("utf-8")
+        raw_text = raw_bytes.decode("utf-8-sig")
         if not raw_text.strip():
             raise ValueError("empty stdin payload")
         payload = json.loads(raw_text)

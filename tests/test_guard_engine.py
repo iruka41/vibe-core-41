@@ -231,6 +231,36 @@ class GuardEngineTests(unittest.TestCase):
         self.assertEqual(out["decision"], "force_ask")
         self.assertEqual(proc.stderr, b"")
 
+    def test_utf8_bom_stdin_and_policy_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            policy_dir = root / ".vibe-core"
+            policy_dir.mkdir(parents=True)
+            policy_path = policy_dir / "policy.json"
+            policy_path.write_text(
+                json.dumps({"protected_paths": ["bom-secret.txt"]}),
+                encoding="utf-8-sig",
+            )
+            self.assertTrue(policy_path.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+            payload_json = json.dumps(
+                {
+                    "workspacePaths": [str(root)],
+                    "toolCall": {"name": "write_file", "args": {"Path": "bom-secret.txt"}},
+                }
+            )
+            proc = subprocess.run(
+                [sys.executable, "-S", str(GUARD_ENGINE)],
+                input=b"\xef\xbb\xbf" + payload_json.encode("utf-8"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(proc.stderr, b"")
+            self.assertFalse(proc.stdout.startswith(b"\xef\xbb\xbf"))
+            out = self._parse_single_line_output(proc)
+            self.assertEqual(out["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()

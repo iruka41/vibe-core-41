@@ -86,6 +86,12 @@ python adapters/sync.py --project /path/to/project --apply --hook-mode copy
 - 비관리 기존 파일이 중앙 스킬·훅 복사 경로와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
 - 현재 OS를 감지해 Windows는 `python -S`, macOS/Linux는 `python3 -S` 명령으로 `.agents/hooks.json`을 생성합니다. (`--os windows|darwin|linux`로 수동 지정 가능)
 
+## OS 전환 시 운영 규칙
+
+- Windows에서 생성·커밋한 `.agents/hooks.json`에는 `python -S` 명령이 기록됩니다.
+- macOS(또는 Linux)에서 같은 프로젝트를 이어서 사용할 때는 `python3 <경로>/adapters/sync.py --project . --apply`를 1회 실행해 `.agents/hooks.json`의 명령을 `python3 -S`로 갱신합니다.
+- 반대로 macOS/Linux에서 Windows로 돌아올 때는 `python <경로>/adapters/sync.py --project . --apply`를 1회 실행해 `python -S`로 되돌립니다.
+
 ## 자체 테스트
 
 ```bash

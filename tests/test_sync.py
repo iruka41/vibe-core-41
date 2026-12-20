@@ -244,6 +244,82 @@ class SyncAdapterTests(unittest.TestCase):
             agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("version=9.9.9-test", agents_text)
 
+    def test_utf8_bom_json_inputs_and_bomless_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            manifest_path = project / ".vibe-core" / "manifest.json"
+            managed_path = project / ".vibe-core" / ".managed-files.json"
+            hooks_path = project / ".agents" / "hooks.json"
+
+            for path in (manifest_path, managed_path, hooks_path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "project_name": "bom-project",
+                        "harness_dir": ".harness",
+                        "hook_mode": "relative",
+                        "rules": {"core": ["*"], "project": [".vibe-core/rules/*.md"]},
+                        "skills": {"core": ["*"]},
+                        "hooks": {"enabled": True},
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8-sig",
+                newline="\n",
+            )
+            managed_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "harness_version": "0.1.0-alpha",
+                        "hook_mode": "relative",
+                        "files": ["AGENTS.md", ".agents/hooks.json"],
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8-sig",
+                newline="\n",
+            )
+            hooks_path.write_text(
+                json.dumps(
+                    {"bom-hook": {"enabled": True, "PreToolUse": []}},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8-sig",
+                newline="\n",
+            )
+
+            for path in (manifest_path, managed_path, hooks_path):
+                self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"), msg=str(path))
+
+            proc_apply = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(
+                proc_apply.returncode, 0, msg=proc_apply.stderr.decode("utf-8", errors="replace")
+            )
+
+            hooks = json.loads(hooks_path.read_text(encoding="utf-8"))
+            self.assertIn("bom-hook", hooks)
+            self.assertIn("vibe-core-guard", hooks)
+
+            for out_path in (hooks_path, managed_path, project / "AGENTS.md"):
+                raw = out_path.read_bytes()
+                self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), msg=str(out_path))
+                self.assertNotIn(b"\r", raw, msg=str(out_path))
+
+            proc_check = _run_sync("--project", str(project), "--check")
+            self.assertEqual(
+                proc_check.returncode, 0, msg=proc_check.stdout.decode("utf-8", errors="replace")
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -92,7 +92,7 @@ def _load_manifest(project_root: Path) -> dict[str, Any]:
         raise SyncError(f"Manifest not found: {manifest_path}")
 
     try:
-        raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SyncError(f"Failed to parse manifest {manifest_path}: {exc}") from exc
 
@@ -307,7 +307,7 @@ def _build_hooks_json(
     existing_data: dict[str, Any] = {}
     if existing_hooks_path.is_file():
         try:
-            loaded = json.loads(existing_hooks_path.read_text(encoding="utf-8"))
+            loaded = json.loads(existing_hooks_path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SyncError(f"Failed to parse existing {existing_hooks_path}: {exc}") from exc
         if not isinstance(loaded, dict):
@@ -345,7 +345,7 @@ def _load_previous_managed_files(project_root: Path) -> set[str]:
     if not managed_path.is_file():
         return set()
     try:
-        data = json.loads(managed_path.read_text(encoding="utf-8"))
+        data = json.loads(managed_path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SyncError(f"Failed to parse {managed_path}: {exc}") from exc
     if not isinstance(data, dict):

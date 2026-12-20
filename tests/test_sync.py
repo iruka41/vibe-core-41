@@ -1,0 +1,249 @@
+"""Unit tests for adapters/sync.py."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SYNC_SCRIPT = REPO_ROOT / "adapters" / "sync.py"
+
+
+def _write_json(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _make_manifest(project_root: Path, extra: dict | None = None) -> None:
+    data: dict = {
+        "schema_version": 1,
+        "project_name": "sample-project",
+        "harness_dir": ".harness",
+        "hook_mode": "relative",
+        "rules": {"core": ["*"], "project": [".vibe-core/rules/*.md"]},
+        "skills": {"core": ["*"]},
+        "hooks": {"enabled": True},
+    }
+    if extra:
+        data.update(extra)
+    _write_json(project_root / ".vibe-core" / "manifest.json", data)
+
+
+def _run_sync(*args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        [sys.executable, str(SYNC_SCRIPT), *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+
+class SyncAdapterTests(unittest.TestCase):
+    def test_dry_run_makes_no_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+
+            proc = _run_sync("--project", str(project), "--dry-run")
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
+            stdout = proc.stdout.decode("utf-8")
+            self.assertIn("CREATE", stdout)
+            self.assertIn("AGENTS.md", stdout)
+            self.assertFalse((project / "AGENTS.md").exists())
+            self.assertFalse((project / ".agents").exists())
+            self.assertFalse((project / ".vibe-core" / ".managed-files.json").exists())
+
+    def test_apply_check_and_drift_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+            _write_text(project / ".vibe-core" / "rules" / "10-local.md", "# 로컬 규칙\n테스트 규칙이다.\n")
+
+            proc_apply = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(
+                proc_apply.returncode, 0, msg=proc_apply.stderr.decode("utf-8", errors="replace")
+            )
+
+            agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("<!-- vibe-core:core-rules:start -->", agents_text)
+            self.assertIn("<!-- vibe-core:core-rules:end -->", agents_text)
+            self.assertIn("<!-- vibe-core:project-rules:start -->", agents_text)
+            self.assertIn("<!-- vibe-core:project-rules:end -->", agents_text)
+            self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
+            self.assertIn("테스트 규칙이다.", agents_text)
+
+            skill_path = project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md"
+            self.assertTrue(skill_path.is_file())
+            self.assertIn("[VIBE-CORE-41-SKILL-OK]", skill_path.read_text(encoding="utf-8"))
+
+            managed = json.loads(
+                (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
+            )
+            self.assertIn("AGENTS.md", managed["files"])
+            self.assertIn(".agents/hooks.json", managed["files"])
+            self.assertIn(".agents/skills/vibe-core-ping/SKILL.md", managed["files"])
+
+            proc_check_ok = _run_sync("--project", str(project), "--check")
+            self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
+
+            # Drift causes --check to exit 1 without mutating the file.
+            _write_text(skill_path, "tampered\n")
+            proc_check_drift = _run_sync("--project", str(project), "--check")
+            self.assertEqual(proc_check_drift.returncode, 1)
+            self.assertEqual(skill_path.read_text(encoding="utf-8"), "tampered\n")
+
+    def test_existing_project_skill_preserved_on_apply_and_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+            local_skill = project / ".agents" / "skills" / "local-skill" / "SKILL.md"
+            _write_text(local_skill, "---\nname: local-skill\ndescription: keep\n---\n")
+
+            proc1 = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc1.returncode, 0, msg=proc1.stderr.decode("utf-8", errors="replace"))
+            self.assertTrue(local_skill.is_file())
+            self.assertTrue((project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md").is_file())
+
+            # Remove core skills from selection; managed canary skill is cleaned up, local skill survives.
+            _make_manifest(project, {"skills": {"core": []}})
+            proc2 = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc2.returncode, 0, msg=proc2.stderr.decode("utf-8", errors="replace"))
+            self.assertFalse((project / ".agents" / "skills" / "vibe-core-ping").exists())
+            self.assertTrue(local_skill.is_file())
+            self.assertIn("name: local-skill", local_skill.read_text(encoding="utf-8"))
+
+    def test_ownership_conflict_refuses_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+            unmanaged = project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md"
+            _write_text(unmanaged, "custom user content\n")
+
+            proc = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("Ownership conflict", proc.stderr.decode("utf-8"))
+            self.assertEqual(unmanaged.read_text(encoding="utf-8"), "custom user content\n")
+
+    def test_preserves_custom_hooks_and_inline_project_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+            _write_json(
+                project / ".agents" / "hooks.json",
+                {"custom-hook": {"enabled": True, "PreToolUse": []}},
+            )
+            _write_text(project / "AGENTS.md", "# 기존 프로젝트 지침\n유지되어야 한다.\n")
+
+            proc = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
+
+            hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            self.assertIn("custom-hook", hooks)
+            self.assertIn("vibe-core-guard", hooks)
+
+            agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("유지되어야 한다.", agents_text)
+            self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
+
+    def test_hooks_json_windows_and_macos_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project)
+
+            proc_win = _run_sync("--project", str(project), "--apply", "--os", "windows")
+            self.assertEqual(proc_win.returncode, 0, msg=proc_win.stderr.decode("utf-8"))
+            hooks_win = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd_win = hooks_win["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(cmd_win, "python -S ../.harness/core/hooks/guard_engine.py")
+
+            proc_mac = _run_sync("--project", str(project), "--apply", "--os", "darwin")
+            self.assertEqual(proc_mac.returncode, 0, msg=proc_mac.stderr.decode("utf-8"))
+            hooks_mac = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd_mac = hooks_mac["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(cmd_mac, "python3 -S ../.harness/core/hooks/guard_engine.py")
+
+            proc_lin = _run_sync("--project", str(project), "--apply", "--os", "linux")
+            self.assertEqual(proc_lin.returncode, 0, msg=proc_lin.stderr.decode("utf-8"))
+            hooks_lin = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd_lin = hooks_lin["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(cmd_lin, "python3 -S ../.harness/core/hooks/guard_engine.py")
+
+    def test_hook_copy_mode_executes_and_cleans_up_on_switch_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project, {"hook_mode": "copy"})
+
+            proc_copy = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8"))
+
+            copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
+            self.assertTrue(copied_hook.is_file())
+            hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertTrue(cmd.endswith(" ./hooks/guard_engine.py"), msg=cmd)
+
+            # Execute copied hook from .agents/ just like Antigravity does.
+            hook_proc = subprocess.run(
+                [sys.executable, "-S", "./hooks/guard_engine.py"],
+                input=json.dumps(
+                    {
+                        "toolCall": {
+                            "name": "write_file",
+                            "args": {"Path": ".vibe-core-protected.txt"},
+                        }
+                    }
+                ).encode("utf-8"),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                cwd=str(project / ".agents"),
+                check=False,
+            )
+            self.assertEqual(hook_proc.returncode, 0, msg=hook_proc.stderr.decode("utf-8"))
+            result = json.loads(hook_proc.stdout.decode("utf-8").strip())
+            self.assertEqual(result["decision"], "deny")
+
+            # Switching back to relative mode removes the previously copied managed hook.
+            _make_manifest(project, {"hook_mode": "relative"})
+            proc_rel = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_rel.returncode, 0, msg=proc_rel.stderr.decode("utf-8"))
+            self.assertFalse(copied_hook.exists())
+            self.assertFalse((project / ".agents" / "hooks").exists())
+
+    def test_missing_manifest_fails_fast(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = _run_sync("--project", tmp, "--check")
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("Manifest not found", proc.stderr.decode("utf-8"))
+
+    def test_custom_harness_root_relative_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            project = base / "proj"
+            harness = base / "harness"
+            shutil.copytree(REPO_ROOT / "core", harness / "core")
+            _write_text(harness / "VERSION", "9.9.9-test\n")
+            _make_manifest(project, {"harness_dir": "vendor/vibe-core"})
+
+            proc = _run_sync(
+                "--project", str(project), "--harness-root", str(harness), "--apply", "--os", "darwin"
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8"))
+            hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(cmd, "python3 -S ../vendor/vibe-core/core/hooks/guard_engine.py")
+            agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
+            self.assertIn("version=9.9.9-test", agents_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

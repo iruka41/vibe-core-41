@@ -1,0 +1,106 @@
+# vibe-core-41 (Phase 1 검증 뼈대)
+
+`vibe-core-41` 중앙 하네스의 최소 검증용 뼈대입니다. 외부 패키지 없이 Python 표준 라이브러리만으로 Windows(`python`)와 macOS/Linux(`python3`)에서 동작합니다.
+
+## 디렉터리 구조
+
+```text
+vibe-core-41/
+├── README.md
+├── VERSION                         # 0.1.0-alpha
+├── core/
+│   ├── rules/
+│   │   └── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
+│   ├── skills/
+│   │   └── vibe-core-ping/
+│   │       └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
+│   └── hooks/
+│       └── guard_engine.py         # PreToolUse 표준 가드 훅 (내장 2규칙 + policy.json 결합)
+├── adapters/
+│   └── sync.py                     # 규칙·스킬·훅 동기화 CLI (--dry-run / --apply / --check)
+└── tests/
+    ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·fail-open 검증
+    └── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
+```
+
+## 대상 프로젝트 설정 예시
+
+### `.vibe-core/manifest.json` (필수)
+
+```json
+{
+  "schema_version": 1,
+  "project_name": "test-project",
+  "harness_dir": ".harness",
+  "hook_mode": "relative",
+  "rules": {
+    "core": ["*"],
+    "project": [".vibe-core/rules/*.md"]
+  },
+  "skills": {
+    "core": ["*"]
+  },
+  "hooks": {
+    "enabled": true
+  }
+}
+```
+
+- `hook_mode`:
+  - `"relative"`(기본): `.agents/` 기준으로 `../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`로 스크립트를 복사하고 `./hooks/guard_engine.py`를 호출합니다.
+
+### `.vibe-core/policy.json` (선택)
+
+`guard_engine.py`가 기본 내장 규칙(`.vibe-core-protected.txt` 쓰기 `deny`, `git push` 실행 `force_ask`)에 동적으로 결합합니다.
+
+```json
+{
+  "protected_paths": ["secrets/*.env"],
+  "deny_commands": ["rm -rf /"],
+  "force_ask_commands": ["deploy prod"],
+  "ask_commands": ["npm publish"]
+}
+```
+
+## `adapters/sync.py` 사용법
+
+Windows에서는 `python`, macOS/Linux에서는 `python3`를 사용합니다.
+
+```bash
+# 변경 예정 항목 미리보기 (기본 모드, 파일 미수정)
+python adapters/sync.py --project /path/to/project --dry-run
+
+# 실제 적용 및 .vibe-core/.managed-files.json 기록
+python adapters/sync.py --project /path/to/project --apply
+
+# 드리프트 검사 (최신이면 exit 0, 변경/잔여 관리 파일 있으면 exit 1)
+python adapters/sync.py --project /path/to/project --check
+
+# 서브모듈 없는 환경용 훅 복사 모드
+python adapters/sync.py --project /path/to/project --apply --hook-mode copy
+```
+
+- `AGENTS.md`는 마커(`<!-- vibe-core:core-rules:start/end -->`, `<!-- vibe-core:project-rules:start/end -->`)로 중앙 영역과 프로젝트 영역을 구분합니다.
+- `.vibe-core/.managed-files.json`에 기록된 파일만 관리·정리하며 기존 프로젝트 스킬과 커스텀 `hooks.json` 키는 건드리지 않습니다.
+- 비관리 기존 파일이 중앙 스킬·훅 복사 경로와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
+- 현재 OS를 감지해 Windows는 `python -S`, macOS/Linux는 `python3 -S` 명령으로 `.agents/hooks.json`을 생성합니다. (`--os windows|darwin|linux`로 수동 지정 가능)
+
+## 자체 테스트
+
+```bash
+# Windows
+python -m unittest discover -s tests -v
+
+# macOS / Linux
+python3 -m unittest discover -s tests -v
+```
+
+## 다음 단계: 테스트 프로젝트 4가지 실증 확인
+
+임시 테스트 프로젝트에 `.vibe-core/manifest.json`을 준비하고 `sync.py --apply`를 실행한 뒤 아래 4가지를 확인합니다.
+
+1. **Rule 카나리**: 에이전트에 `"vibe-core 확인"` 입력 → 응답 첫 줄 `[VIBE-CORE-41-RULE-OK]` 확인
+2. **Skill 카나리**: `"vibe-core-ping 스킬 호출"` 입력 → `[VIBE-CORE-41-SKILL-OK]` 출력 확인
+3. **Hook `deny`**: `.vibe-core-protected.txt` 수정 시도 → `PreToolUse` 차단(`deny`) 확인
+4. **Hook `force_ask`**: `git push` 실행 시도 → 강제 확인 프롬프트(`force_ask`) 확인

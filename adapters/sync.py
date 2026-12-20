@@ -34,6 +34,7 @@ MANIFEST_REL = ".vibe-core/manifest.json"
 AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
+COPIED_CODE_MAP_REL = ".agents/tools/code_map.py"
 
 IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store"})
 IGNORED_COPY_SUFFIXES = (".pyc", ".pyo", ".pyd")
@@ -370,7 +371,11 @@ def _build_managed_manifest(
 
 
 def _is_ownership_guarded(rel_path: str) -> bool:
-    return rel_path.startswith(".agents/skills/") or rel_path.startswith(".agents/hooks/")
+    return (
+        rel_path.startswith(".agents/skills/")
+        or rel_path.startswith(".agents/hooks/")
+        or rel_path.startswith(".agents/tools/")
+    )
 
 
 def _write_bytes_lf(path: Path, data: bytes) -> None:
@@ -430,6 +435,14 @@ def _compute_plan(
         desired[COPIED_HOOK_REL] = _normalize_lf(guard_src.read_text(encoding="utf-8")).encode(
             "utf-8"
         )
+
+    if hook_mode == "copy":
+        code_map_src = harness_root / "core" / "tools" / "code_map.py"
+        if not code_map_src.is_file():
+            raise SyncError(f"Code map tool not found: {code_map_src}")
+        desired[COPIED_CODE_MAP_REL] = _normalize_lf(
+            code_map_src.read_text(encoding="utf-8")
+        ).encode("utf-8")
 
     managed_files = sorted(desired.keys())
     desired[MANAGED_MANIFEST_REL] = _build_managed_manifest(version, hook_mode, managed_files)
@@ -508,7 +521,7 @@ def run_sync(
         target = project_root / rel_path
         if target.is_file():
             target.unlink()
-            if rel_path.startswith(".agents/skills/") or rel_path.startswith(".agents/hooks/"):
+            if _is_ownership_guarded(rel_path):
                 _prune_empty_dirs(target.parent, agents_root)
 
     print(f"[apply] Applied {len(changed)} change(s).")

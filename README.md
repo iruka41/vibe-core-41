@@ -12,13 +12,18 @@ vibe-core-41/
 │   ├── rules/
 │   │   └── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
 │   ├── skills/
+│   │   ├── code-map/
+│   │   │   └── SKILL.md            # 코드 지도·시각화·역의존 영향 분석 안내 스킬
 │   │   └── vibe-core-ping/
 │   │       └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
-│   └── hooks/
-│       └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
+│   ├── hooks/
+│   │   └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
+│   └── tools/
+│       └── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
 ├── adapters/
 │   └── sync.py                     # 규칙·스킬·훅 동기화 CLI (--dry-run / --apply / --check)
 └── tests/
+    ├── test_code_map.py            # unittest: 파싱·초과 줄·순환 의존·역추적·HTML/MD 생성 검증
     ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
     └── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
 ```
@@ -48,7 +53,7 @@ vibe-core-41/
 
 - `hook_mode`:
   - `"relative"`(기본): `.agents/` 기준으로 `../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`로 스크립트를 복사하고 `./hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `.agents/tools/code_map.py`를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
 
 ### `.vibe-core/policy.json` (선택)
 
@@ -73,6 +78,22 @@ vibe-core-41/
   - `native`: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "..."}` 1줄 JSON 출력(예외·깨진 JSON fail-open 포함, `exit 0`).
   - `portable`: `allow`와 예외·깨진 JSON fail-open(`stderr` 경고 기록)은 완전 빈 `stdout` + `exit 0`, `deny`는 1줄 JSON 출력, `force_ask`/`ask`는 `{"decision": "deny", "reason": "[Portable mode: confirmation required] <기존 사유>"}`로 변환합니다.
 
+## `code_map.py` 코드 지도·영향 분석
+
+`core/tools/code_map.py`는 외부 패키지 없이 Python 표준 라이브러리만으로 `.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs` 파일의 구조·의존성을 분석합니다. `code-map` 스킬(`core/skills/code-map/SKILL.md`)은 `.agents/tools/code_map.py`를 우선 사용하고, 없으면 `../.harness/core/tools/code_map.py`(또는 `.harness/core/tools/code_map.py`)를 실행해 결과를 근거로 답합니다.
+
+```bash
+# 전체 코드 지도 생성 (.vibe-core/map/code-map.json, CODE_MAP.md, code-map.html)
+python core/tools/code_map.py --project . --out-dir .vibe-core/map --max-lines 700
+
+# 리팩토링 전 1차/2차 역의존 영향 분석 (파일 미생성)
+python core/tools/code_map.py --project . --impact path/to/file.py
+```
+
+- **진단**: `--max-lines`(기본 `700`) 초과 파일 목록과 3색 DFS 기반 순환 의존(`cycles`)을 탐지합니다.
+- **산출물**(UTF-8 무BOM + LF): `code-map.json`(전체 노드·간선·경고), `CODE_MAP.md`(통계·경고·Mermaid `flowchart LR`·폴더별 요약), `code-map.html`(외부 CDN 없는 단일 자급자족 SVG 시각화, 검색·필터·우측 상세 패널).
+- macOS/Linux에서는 `python` 대신 `python3`를 사용합니다.
+
 ## `adapters/sync.py` 사용법
 
 Windows에서는 `python`, macOS/Linux에서는 `python3`를 사용합니다.
@@ -93,7 +114,7 @@ python adapters/sync.py --project /path/to/project --apply --hook-mode copy
 
 - `AGENTS.md`는 마커(`<!-- vibe-core:core-rules:start/end -->`, `<!-- vibe-core:project-rules:start/end -->`)로 중앙 영역과 프로젝트 영역을 구분합니다.
 - `.vibe-core/.managed-files.json`에 기록된 파일만 관리·정리하며 기존 프로젝트 스킬과 커스텀 `hooks.json` 키는 건드리지 않습니다.
-- 비관리 기존 파일이 중앙 스킬·훅 복사 경로와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
+- 비관리 기존 파일이 중앙 스킬·훅·도구 복사 경로(`.agents/skills/`, `.agents/hooks/`, `.agents/tools/`)와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
 - 현재 OS를 감지해 Windows는 `python -S`, macOS/Linux는 `python3 -S` 명령으로 `.agents/hooks.json`을 생성합니다. (`--os windows|darwin|linux`로 수동 지정 가능)
 
 ## OS 전환 시 운영 규칙

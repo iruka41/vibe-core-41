@@ -85,6 +85,9 @@ class SyncAdapterTests(unittest.TestCase):
             skill_path = project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md"
             self.assertTrue(skill_path.is_file())
             self.assertIn("[VIBE-CORE-41-SKILL-OK]", skill_path.read_text(encoding="utf-8"))
+            code_map_skill = project / ".agents" / "skills" / "code-map" / "SKILL.md"
+            self.assertTrue(code_map_skill.is_file())
+            self.assertIn("name: code-map", code_map_skill.read_text(encoding="utf-8"))
 
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
@@ -92,6 +95,7 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("AGENTS.md", managed["files"])
             self.assertIn(".agents/hooks.json", managed["files"])
             self.assertIn(".agents/skills/vibe-core-ping/SKILL.md", managed["files"])
+            self.assertIn(".agents/skills/code-map/SKILL.md", managed["files"])
 
             proc_check_ok = _run_sync("--project", str(project), "--check")
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
@@ -187,7 +191,25 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8"))
 
             copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
+            copied_tool = project / ".agents" / "tools" / "code_map.py"
             self.assertTrue(copied_hook.is_file())
+            self.assertTrue(copied_tool.is_file())
+
+            managed = json.loads(
+                (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
+            )
+            self.assertIn(".agents/tools/code_map.py", managed["files"])
+
+            tool_proc = subprocess.run(
+                [sys.executable, "-S", str(copied_tool), "--project", str(project)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(tool_proc.returncode, 0, msg=tool_proc.stderr.decode("utf-8"))
+            self.assertTrue((project / ".vibe-core" / "map" / "CODE_MAP.md").is_file())
+            self.assertTrue((project / ".vibe-core" / "map" / "code-map.html").is_file())
+
             hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
             cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
             self.assertTrue(cmd.endswith(" ./hooks/guard_engine.py"), msg=cmd)
@@ -212,12 +234,46 @@ class SyncAdapterTests(unittest.TestCase):
             result = json.loads(hook_proc.stdout.decode("utf-8").strip())
             self.assertEqual(result["decision"], "deny")
 
-            # Switching back to relative mode removes the previously copied managed hook.
+            # Switching back to relative mode removes the previously copied managed hook & tool.
             _make_manifest(project, {"hook_mode": "relative"})
             proc_rel = _run_sync("--project", str(project), "--apply")
             self.assertEqual(proc_rel.returncode, 0, msg=proc_rel.stderr.decode("utf-8"))
             self.assertFalse(copied_hook.exists())
             self.assertFalse((project / ".agents" / "hooks").exists())
+            self.assertFalse(copied_tool.exists())
+            self.assertFalse((project / ".agents" / "tools").exists())
+
+    def test_tools_ownership_protection_in_copy_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project, {"hook_mode": "copy"})
+            unmanaged_tool = project / ".agents" / "tools" / "code_map.py"
+            _write_text(unmanaged_tool, "# custom unmanaged code map\n")
+
+            proc_conflict = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_conflict.returncode, 2)
+            self.assertIn("Ownership conflict", proc_conflict.stderr.decode("utf-8"))
+            self.assertEqual(
+                unmanaged_tool.read_text(encoding="utf-8"), "# custom unmanaged code map\n"
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project, {"hook_mode": "copy"})
+            custom_tool = project / ".agents" / "tools" / "custom.py"
+            _write_text(custom_tool, "# user custom tool\n")
+
+            proc_copy = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8"))
+            self.assertTrue((project / ".agents" / "tools" / "code_map.py").is_file())
+            self.assertTrue(custom_tool.is_file())
+
+            _make_manifest(project, {"hook_mode": "relative"})
+            proc_rel = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_rel.returncode, 0, msg=proc_rel.stderr.decode("utf-8"))
+            self.assertFalse((project / ".agents" / "tools" / "code_map.py").exists())
+            self.assertTrue(custom_tool.is_file())
+            self.assertEqual(custom_tool.read_text(encoding="utf-8"), "# user custom tool\n")
 
     def test_missing_manifest_fails_fast(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

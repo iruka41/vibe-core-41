@@ -1,10 +1,10 @@
-"""Antigravity PreToolUse guard hook for vibe-core-41.
+"""PreToolUse guard hook for vibe-core-41 (Antigravity native & Agent Plugins 1.1).
 
-Reads a single JSON payload (protojson camelCase) from stdin, merges built-in
-safety rules with an optional project `.vibe-core/policy.json`, and prints a
-strict one-line JSON decision (`{"decision": "...", "reason": "..."}`) to
-stdout. Always exits 0 so Antigravity honors explicit decisions and fails open
-on malformed input.
+Reads a single JSON payload from stdin, auto-detects the protocol (`portable`
+when `hook_event_name` is present, otherwise Antigravity `native`), merges
+built-in safety rules with an optional project `.vibe-core/policy.json`, and
+emits protocol-specific output on stdout. Always exits 0 and fails open on
+malformed input (with a stderr warning).
 """
 
 from __future__ import annotations
@@ -48,11 +48,51 @@ PATH_ARG_KEYS = (
 COMMAND_ARG_KEYS = ("CommandLine", "commandLine", "command", "cmd")
 
 
+PROFILE_PATH_KEYS = ("path", "from", "to")
+PORTABLE_CONFIRM_PREFIX = "[Portable mode: confirmation required] "
+
+
+def detect_protocol(payload: dict[str, Any]) -> str:
+    """Detect hook protocol from stdin payload (`portable` vs `native`)."""
+    if "hook_event_name" in payload:
+        return "portable"
+    return "native"
+
+
+def _emit_line(text: str) -> None:
+    sys.stdout.buffer.write(text.encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
 def _emit(decision: str, reason: str) -> None:
     payload = {"decision": decision, "reason": reason}
-    raw = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
-    sys.stdout.buffer.write(raw)
-    sys.stdout.buffer.flush()
+    _emit_line(json.dumps(payload, ensure_ascii=False) + "\n")
+
+
+def format_output(result: dict[str, str], protocol: str) -> str | None:
+    """Serialize an evaluation decision according to the detected protocol."""
+    decision = result["decision"]
+    reason = result["reason"]
+
+    if protocol == "portable":
+        if decision == "allow":
+            return None
+        if decision == "deny":
+            return json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) + "\n"
+        if decision in ("force_ask", "ask"):
+            return (
+                json.dumps(
+                    {
+                        "decision": "deny",
+                        "reason": f"{PORTABLE_CONFIRM_PREFIX}{reason}",
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+        return None
+
+    return json.dumps({"decision": decision, "reason": reason}, ensure_ascii=False) + "\n"
 
 
 def _warn(message: str) -> None:
@@ -84,6 +124,51 @@ def _extract_tool_call(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return name, args
 
 
+def _extract_inspection_targets(payload: dict[str, Any]) -> tuple[list[str], str]:
+    """Extract target file paths and command line from tool_profile or native fallback."""
+    tool_profile = payload.get("tool_profile")
+    if isinstance(tool_profile, dict):
+        raw_profile_name = tool_profile.get("name")
+        if isinstance(raw_profile_name, str) and raw_profile_name.strip():
+            profile_name = raw_profile_name.strip().lower()
+            raw_input = tool_profile.get("input")
+            profile_input = raw_input if isinstance(raw_input, dict) else {}
+
+            if profile_name == "file.modify":
+                paths: list[str] = []
+                operations = profile_input.get("operations")
+                if isinstance(operations, list):
+                    for op in operations:
+                        if not isinstance(op, dict):
+                            continue
+                        for key in PROFILE_PATH_KEYS:
+                            value = op.get(key)
+                            if isinstance(value, str) and value.strip():
+                                paths.append(value.strip())
+                return paths, ""
+
+            if profile_name == "shell":
+                raw_cmd = profile_input.get("command")
+                command = raw_cmd.strip() if isinstance(raw_cmd, str) else ""
+                return [], command
+
+            return [], ""
+
+    tool_name, tool_args = _extract_tool_call(payload)
+    target_paths: list[str] = []
+    command_line = ""
+
+    if tool_name in FILE_WRITE_TOOLS:
+        target_path = _first_non_empty_str(tool_args, PATH_ARG_KEYS)
+        if target_path:
+            target_paths.append(target_path)
+
+    if tool_name in COMMAND_TOOLS:
+        command_line = _first_non_empty_str(tool_args, COMMAND_ARG_KEYS)
+
+    return target_paths, command_line
+
+
 def _first_non_empty_str(mapping: dict[str, Any], keys: tuple[str, ...]) -> str:
     for key in keys:
         value = mapping.get(key)
@@ -103,6 +188,8 @@ def _find_policy_ancestor(start: Path) -> Path | None:
 def resolve_project_root(payload: dict[str, Any]) -> Path:
     """Resolve the project root directory from hook payload or process cwd."""
     workspace_paths = payload.get("workspacePaths")
+    if not isinstance(workspace_paths, list):
+        workspace_paths = payload.get("workspace_paths")
     if isinstance(workspace_paths, list):
         existing_dirs: list[Path] = []
         for entry in workspace_paths:
@@ -261,73 +348,71 @@ def evaluate_tool_call(
     resolved_root = project_root if project_root is not None else resolve_project_root(payload)
     policy = load_policy(resolved_root)
 
-    tool_name, tool_args = _extract_tool_call(payload)
+    target_paths, command_line = _extract_inspection_targets(payload)
 
-    if tool_name in FILE_WRITE_TOOLS:
-        target_path = _first_non_empty_str(tool_args, PATH_ARG_KEYS)
-        if target_path:
-            for pattern in BUILTIN_PROTECTED_PATHS:
-                if _matches_path_pattern(target_path, pattern, resolved_root):
-                    return {
-                        "decision": "deny",
-                        "reason": (
-                            f"Blocked by vibe-core-41 built-in rule: "
-                            f"'{target_path}' matches protected path '{pattern}'."
-                        ),
-                    }
-            for pattern in policy["protected_paths"]:
-                if _matches_path_pattern(target_path, pattern, resolved_root):
-                    return {
-                        "decision": "deny",
-                        "reason": (
-                            f"Blocked by .vibe-core/policy.json: "
-                            f"'{target_path}' matches protected path '{pattern}'."
-                        ),
-                    }
+    for target_path in target_paths:
+        for pattern in BUILTIN_PROTECTED_PATHS:
+            if _matches_path_pattern(target_path, pattern, resolved_root):
+                return {
+                    "decision": "deny",
+                    "reason": (
+                        f"Blocked by vibe-core-41 built-in rule: "
+                        f"'{target_path}' matches protected path '{pattern}'."
+                    ),
+                }
+        for pattern in policy["protected_paths"]:
+            if _matches_path_pattern(target_path, pattern, resolved_root):
+                return {
+                    "decision": "deny",
+                    "reason": (
+                        f"Blocked by .vibe-core/policy.json: "
+                        f"'{target_path}' matches protected path '{pattern}'."
+                    ),
+                }
 
-    if tool_name in COMMAND_TOOLS:
-        command_line = _first_non_empty_str(tool_args, COMMAND_ARG_KEYS)
-        if command_line:
-            for raw_cmd in policy["deny_commands"]:
-                if _compile_command_pattern(raw_cmd).search(command_line):
-                    return {
-                        "decision": "deny",
-                        "reason": (
-                            f"Blocked by .vibe-core/policy.json: "
-                            f"command matches denied rule '{raw_cmd}'."
-                        ),
-                    }
-            if BUILTIN_GIT_PUSH_RE.search(command_line):
+    if command_line:
+        for raw_cmd in policy["deny_commands"]:
+            if _compile_command_pattern(raw_cmd).search(command_line):
+                return {
+                    "decision": "deny",
+                    "reason": (
+                        f"Blocked by .vibe-core/policy.json: "
+                        f"command matches denied rule '{raw_cmd}'."
+                    ),
+                }
+        if BUILTIN_GIT_PUSH_RE.search(command_line):
+            return {
+                "decision": "force_ask",
+                "reason": (
+                    "Confirmation required by vibe-core-41 built-in rule: "
+                    "'git push' requires explicit approval."
+                ),
+            }
+        for raw_cmd in policy["force_ask_commands"]:
+            if _compile_command_pattern(raw_cmd).search(command_line):
                 return {
                     "decision": "force_ask",
                     "reason": (
-                        "Confirmation required by vibe-core-41 built-in rule: "
-                        "'git push' requires explicit approval."
+                        f"Confirmation required by .vibe-core/policy.json: "
+                        f"command matches force_ask rule '{raw_cmd}'."
                     ),
                 }
-            for raw_cmd in policy["force_ask_commands"]:
-                if _compile_command_pattern(raw_cmd).search(command_line):
-                    return {
-                        "decision": "force_ask",
-                        "reason": (
-                            f"Confirmation required by .vibe-core/policy.json: "
-                            f"command matches force_ask rule '{raw_cmd}'."
-                        ),
-                    }
-            for raw_cmd in policy["ask_commands"]:
-                if _compile_command_pattern(raw_cmd).search(command_line):
-                    return {
-                        "decision": "ask",
-                        "reason": (
-                            f"Confirmation required by .vibe-core/policy.json: "
-                            f"command matches ask rule '{raw_cmd}'."
-                        ),
-                    }
+        for raw_cmd in policy["ask_commands"]:
+            if _compile_command_pattern(raw_cmd).search(command_line):
+                return {
+                    "decision": "ask",
+                    "reason": (
+                        f"Confirmation required by .vibe-core/policy.json: "
+                        f"command matches ask rule '{raw_cmd}'."
+                    ),
+                }
 
     return {"decision": "allow", "reason": "No guard rule matched."}
 
 
 def main() -> int:
+    protocol = "native"
+    raw_text = ""
     try:
         raw_bytes = sys.stdin.buffer.read()
         raw_text = raw_bytes.decode("utf-8-sig")
@@ -336,11 +421,17 @@ def main() -> int:
         payload = json.loads(raw_text)
         if not isinstance(payload, dict):
             raise ValueError("stdin JSON payload must be an object")
+        protocol = detect_protocol(payload)
         result = evaluate_tool_call(payload)
-        _emit(result["decision"], result["reason"])
+        output = format_output(result, protocol)
+        if output is not None:
+            _emit_line(output)
     except Exception as exc:  # Fail-open by contract for workspace PreToolUse hooks.
+        if protocol == "native" and '"hook_event_name"' in raw_text:
+            protocol = "portable"
         _warn(f"Invalid input or unexpected error ({exc}); failing open.")
-        _emit("allow", f"guard_engine fail-open: {exc}")
+        if protocol == "native":
+            _emit("allow", f"guard_engine fail-open: {exc}")
     return 0
 
 

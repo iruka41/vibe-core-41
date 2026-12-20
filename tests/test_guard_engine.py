@@ -261,6 +261,174 @@ class GuardEngineTests(unittest.TestCase):
             out = self._parse_single_line_output(proc)
             self.assertEqual(out["decision"], "deny")
 
+    def test_portable_file_modify_operations_deny_and_allow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            policy_dir = root / ".vibe-core"
+            policy_dir.mkdir(parents=True)
+            (policy_dir / "policy.json").write_text(
+                json.dumps({"protected_paths": ["secrets/*.env"]}),
+                encoding="utf-8",
+            )
+
+            deny_cases = [
+                ("write", [{"op": "write", "path": ".vibe-core-protected.txt"}]),
+                ("edit", [{"op": "edit", "path": "secrets/app.env"}]),
+                ("delete", [{"op": "delete", "path": ".vibe-core-protected.txt"}]),
+                (
+                    "move_from",
+                    [{"op": "move", "from": ".vibe-core-protected.txt", "to": "tmp/renamed.txt"}],
+                ),
+                (
+                    "move_to",
+                    [{"op": "move", "from": "src/note.txt", "to": ".vibe-core-protected.txt"}],
+                ),
+                (
+                    "multi_op_one_protected",
+                    [
+                        {"op": "write", "path": "README.md"},
+                        {"op": "edit", "path": "secrets/db.env"},
+                    ],
+                ),
+            ]
+            for label, ops in deny_cases:
+                with self.subTest(case=label):
+                    payload = json.dumps(
+                        {
+                            "hook_event_name": "pre_tool_use",
+                            "workspace_paths": [str(root)],
+                            "tool_profile": {"name": "file.modify", "input": {"operations": ops}},
+                        }
+                    )
+                    proc = self._run_cli(payload)
+                    self.assertEqual(proc.stderr, b"")
+                    out = self._parse_single_line_output(proc)
+                    self.assertEqual(out["decision"], "deny")
+
+            safe_ops = [
+                {"op": "write", "path": "README.md"},
+                {"op": "edit", "path": "src/app.py"},
+                {"op": "delete", "path": "tmp/old.txt"},
+                {"op": "move", "from": "docs/a.md", "to": "docs/b.md"},
+            ]
+            payload_allow = json.dumps(
+                {
+                    "hook_event_name": "pre_tool_use",
+                    "workspace_paths": [str(root)],
+                    "tool_profile": {"name": "file.modify", "input": {"operations": safe_ops}},
+                }
+            )
+            proc_allow = self._run_cli(payload_allow)
+            self.assertEqual(proc_allow.returncode, 0)
+            self.assertEqual(proc_allow.stdout, b"")
+            self.assertEqual(proc_allow.stderr, b"")
+
+    def test_portable_shell_deny_force_ask_ask_and_allow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            policy_dir = root / ".vibe-core"
+            policy_dir.mkdir(parents=True)
+            (policy_dir / "policy.json").write_text(
+                json.dumps(
+                    {
+                        "deny_commands": ["rm -rf /"],
+                        "force_ask_commands": ["deploy prod"],
+                        "ask_commands": ["npm publish"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            prefix = "[Portable mode: confirmation required] "
+            cases = [
+                ("rm -rf /", False),
+                ("git push origin main", True),
+                ("deploy prod", True),
+                ("npm publish", True),
+            ]
+            for cmd, expect_prefix in cases:
+                with self.subTest(cmd=cmd):
+                    payload = json.dumps(
+                        {
+                            "hook_event_name": "pre_tool_use",
+                            "workspace_paths": [str(root)],
+                            "tool_profile": {"name": "shell", "input": {"command": cmd}},
+                        }
+                    )
+                    proc = self._run_cli(payload)
+                    self.assertEqual(proc.stderr, b"")
+                    out = self._parse_single_line_output(proc)
+                    self.assertEqual(out["decision"], "deny")
+                    if expect_prefix:
+                        self.assertTrue(out["reason"].startswith(prefix), msg=out["reason"])
+                    else:
+                        self.assertFalse(out["reason"].startswith(prefix), msg=out["reason"])
+
+            payload_allow = json.dumps(
+                {
+                    "hook_event_name": "pre_tool_use",
+                    "workspace_paths": [str(root)],
+                    "tool_profile": {"name": "shell", "input": {"command": "git status"}},
+                }
+            )
+            proc_allow = self._run_cli(payload_allow)
+            self.assertEqual(proc_allow.returncode, 0)
+            self.assertEqual(proc_allow.stdout, b"")
+            self.assertEqual(proc_allow.stderr, b"")
+
+    def test_portable_fallback_non_mutating_profile_and_fail_open(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Fallback to tool_name / tool_input when tool_profile is absent.
+            payload_deny = json.dumps(
+                {
+                    "hook_event_name": "pre_tool_use",
+                    "workspace_paths": [str(root)],
+                    "tool_name": "write_file",
+                    "tool_input": {"path": ".vibe-core-protected.txt"},
+                }
+            )
+            proc_deny = self._run_cli(payload_deny)
+            self.assertEqual(proc_deny.stderr, b"")
+            out_deny = self._parse_single_line_output(proc_deny)
+            self.assertEqual(out_deny["decision"], "deny")
+
+            payload_safe = json.dumps(
+                {
+                    "hook_event_name": "pre_tool_use",
+                    "workspace_paths": [str(root)],
+                    "tool_name": "run_command",
+                    "tool_input": {"command": "git status"},
+                }
+            )
+            proc_safe = self._run_cli(payload_safe)
+            self.assertEqual(proc_safe.returncode, 0)
+            self.assertEqual(proc_safe.stdout, b"")
+            self.assertEqual(proc_safe.stderr, b"")
+
+            # Non-mutating tool_profile (file.read) is ignored and returns empty stdout.
+            payload_read = json.dumps(
+                {
+                    "hook_event_name": "pre_tool_use",
+                    "workspace_paths": [str(root)],
+                    "tool_profile": {
+                        "name": "file.read",
+                        "input": {"path": ".vibe-core-protected.txt"},
+                    },
+                }
+            )
+            proc_read = self._run_cli(payload_read)
+            self.assertEqual(proc_read.returncode, 0)
+            self.assertEqual(proc_read.stdout, b"")
+            self.assertEqual(proc_read.stderr, b"")
+
+        # Malformed portable JSON fails open with stderr warning and empty stdout.
+        proc_bad = self._run_cli('{"hook_event_name": "pre_tool_use", broken')
+        self.assertEqual(proc_bad.returncode, 0)
+        self.assertEqual(proc_bad.stdout, b"")
+        self.assertTrue(proc_bad.stderr.decode("utf-8", errors="replace").strip())
+
 
 if __name__ == "__main__":
     unittest.main()

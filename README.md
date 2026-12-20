@@ -15,11 +15,11 @@ vibe-core-41/
 │   │   └── vibe-core-ping/
 │   │       └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
 │   └── hooks/
-│       └── guard_engine.py         # PreToolUse 표준 가드 훅 (내장 2규칙 + policy.json 결합)
+│       └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
 ├── adapters/
 │   └── sync.py                     # 규칙·스킬·훅 동기화 CLI (--dry-run / --apply / --check)
 └── tests/
-    ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·fail-open 검증
+    ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
     └── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
 ```
 
@@ -62,6 +62,16 @@ vibe-core-41/
   "ask_commands": ["npm publish"]
 }
 ```
+
+## `guard_engine.py` 호환 프로토콜 (`native` / `portable`)
+
+`core/hooks/guard_engine.py`는 내장 규칙과 `.vibe-core/policy.json` 판단 로직을 공통으로 쓰며 `stdin` JSON 구조로 프로토콜을 자동 판별합니다.
+
+- **감지 기준**: `hook_event_name` 키가 있으면 `portable`(Agent Plugins 1.1), 없으면 `native`(Antigravity) 모드로 동작합니다.
+- **입력 해석**: `tool_profile` 객체가 있으면 우선 해석하며(`file.modify`: `input.operations`의 `path`/`from`/`to` 전체 검사, `shell`: `input.command` 검사, 그 외 프로필은 통과), 없으면 기존 `toolCall`/`tool_name` + `args`/`tool_input` 경로로 폴백합니다. 워크스페이스 경로는 `workspacePaths`와 `workspace_paths`를 모두 지원합니다.
+- **출력 규격**:
+  - `native`: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "..."}` 1줄 JSON 출력(예외·깨진 JSON fail-open 포함, `exit 0`).
+  - `portable`: `allow`와 예외·깨진 JSON fail-open(`stderr` 경고 기록)은 완전 빈 `stdout` + `exit 0`, `deny`는 1줄 JSON 출력, `force_ask`/`ask`는 `{"decision": "deny", "reason": "[Portable mode: confirmation required] <기존 사유>"}`로 변환합니다.
 
 ## `adapters/sync.py` 사용법
 

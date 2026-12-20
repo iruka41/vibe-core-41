@@ -216,9 +216,28 @@ class CodeMapTests(unittest.TestCase):
             self.assertIsNone(re.search(r'<script[^>]+src=["\']https?://', html_text, re.IGNORECASE))
             self.assertIsNone(re.search(r'<link[^>]+href=["\']https?://', html_text, re.IGNORECASE))
             self.assertIn('id="code-map-data"', html_text)
-            self.assertIn("이 파일이 부르는 파일", html_text)
-            self.assertIn("이 파일을 부르는 파일", html_text)
-            self.assertIn("경로 또는 심볼 검색...", html_text)
+            # 3 view modes, issue mode controls, focus mode, hotspots, and light theme tokens.
+            for expected in (
+                "영역 요약",
+                "문제만 보기",
+                "파일 전체",
+                "직접 연결된 이웃 파일 함께 보기",
+                "경고 파일 없음",
+                "전체 선 표시",
+                "참조하는 파일",
+                "1차 영향(직접)",
+                "2차 영향(간접)",
+                "핵심 허브",
+                "경로 또는 심볼 검색...",
+                "#F7F8FA",
+                "#FFFFFF",
+                "#E2E5EA",
+                "#16181D",
+            ):
+                self.assertIn(expected, html_text)
+
+            self.assertNotIn("radial-gradient", html_text)
+            self.assertIn('data.nodes.length > 20 ? "areas" : "files"', html_text)
 
             match = re.search(
                 r'<script id="code-map-data" type="application/json">(.*?)</script>',
@@ -229,6 +248,31 @@ class CodeMapTests(unittest.TestCase):
             assert match is not None
             embedded = json.loads(match.group(1))
             self.assertEqual(embedded["summary"]["oversized_count"], 1)
+
+    def test_large_project_html_embeds_all_nodes_for_area_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx in range(24):
+                area = f"area_{idx % 4}"
+                _write_text(
+                    root / area / f"mod_{idx:02d}.py",
+                    f"def fn_{idx}():\n    return {idx}\n",
+                )
+
+            proc = _run_code_map("--project", str(root))
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
+            html_text = (root / ".vibe-core" / "map" / "code-map.html").read_text(encoding="utf-8")
+            match = re.search(
+                r'<script id="code-map-data" type="application/json">(.*?)</script>',
+                html_text,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(match)
+            assert match is not None
+            embedded = json.loads(match.group(1))
+            self.assertEqual(embedded["summary"]["total_files"], 24)
+            self.assertGreater(embedded["summary"]["total_files"], 20)
+            self.assertIn('data.nodes.length > 20 ? "areas" : "files"', html_text)
 
     def test_broken_python_syntax_does_not_abort_scan(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

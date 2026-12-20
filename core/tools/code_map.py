@@ -622,309 +622,579 @@ def render_html(data: dict[str, Any]) -> str:
 <title>{safe_title}</title>
 <style>
   :root {{
-    --bg: #0f172a;
-    --panel: #111827;
-    --card: #1e293b;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --danger: #ef4444;
-    --warn: #f59e0b;
+    --bg: #F7F8FA;
+    --surface: #FFFFFF;
+    --surface-muted: #F1F3F6;
+    --border: #E2E5EA;
+    --border-strong: #CBD1DA;
+    --text: #16181D;
+    --muted: #5C6470;
+    --subtle: #8A93A2;
+    --select: #1D4ED8;
+    --select-bg: #EFF6FF;
+    --impact1: #B45309;
+    --impact1-bg: #FFFBEB;
+    --impact2: #6D28D9;
+    --impact2-bg: #F5F3FF;
+    --danger: #B91C1C;
+    --danger-bg: #FEF2F2;
+    --cycle: #9A3412;
+    --cycle-bg: #FFF7ED;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
   }}
   * {{ box-sizing: border-box; }}
+  html, body {{ height: 100%; }}
   body {{
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sans);
     background: var(--bg);
     color: var(--text);
-    height: 100vh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    font-size: 13px;
+    line-height: 1.45;
   }}
   header {{
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     padding: 10px 16px;
-    background: var(--panel);
+    background: var(--surface);
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
+    flex-shrink: 0;
+  }}
+  .brand {{
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
   }}
   header h1 {{
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     white-space: nowrap;
   }}
   .stats {{
     display: flex;
+    align-items: center;
     gap: 10px;
     font-size: 12px;
     color: var(--muted);
+    white-space: nowrap;
   }}
-  .stats strong {{ color: var(--text); }}
-  .stats .badge-danger {{ color: #fca5a5; }}
-  .stats .badge-warn {{ color: #fcd34d; }}
+  .stats strong {{ color: var(--text); font-weight: 600; }}
+  .stats .stat-danger strong {{ color: var(--danger); }}
+  .stats .stat-cycle strong {{ color: var(--cycle); }}
+  .mode-group {{
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface-muted);
+  }}
+  button.mode-btn {{
+    appearance: none;
+    border: 0;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }}
+  button.mode-btn:last-child {{ border-right: 0; }}
+  button.mode-btn:hover {{ color: var(--text); background: #E9ECEF; }}
+  button.mode-btn.active {{
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--select);
+  }}
   .controls {{
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     flex-wrap: wrap;
   }}
   input[type="search"] {{
-    background: var(--card);
+    background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 5px 10px;
     font-size: 12px;
-    width: 220px;
+    font-family: var(--sans);
+    width: 200px;
   }}
-  button.filter-btn {{
-    background: var(--card);
-    color: var(--text);
+  input[type="search"]:focus {{
+    outline: none;
+    border-color: var(--select);
+  }}
+  label.toggle {{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }}
+  label.toggle input {{
+    margin: 0;
+    accent-color: var(--select);
+  }}
+  label.toggle.hidden {{ display: none; }}
+  button.ghost-btn {{
+    appearance: none;
+    background: var(--surface);
+    color: var(--muted);
     border: 1px solid var(--border);
     border-radius: 6px;
     padding: 5px 10px;
+    font-family: var(--sans);
     font-size: 12px;
     cursor: pointer;
+    white-space: nowrap;
   }}
-  button.filter-btn.active {{
-    background: #0284c7;
-    border-color: var(--accent);
-    color: #fff;
-  }}
+  button.ghost-btn:hover {{ color: var(--text); border-color: var(--border-strong); }}
   main {{
     flex: 1;
     display: flex;
     min-height: 0;
   }}
+  #hotspots {{
+    width: 260px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 12px 12px 20px;
+  }}
+  .hs-section {{
+    margin-bottom: 16px;
+  }}
+  .hs-section:last-child {{ margin-bottom: 0; }}
+  .hs-title {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0.01em;
+    padding: 0 4px 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 6px;
+  }}
+  .hs-count {{
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--subtle);
+    font-weight: 500;
+  }}
+  .hs-list {{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }}
+  button.hs-item {{
+    appearance: none;
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    padding: 5px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }}
+  button.hs-item:hover {{ background: var(--surface-muted); }}
+  button.hs-item.active {{
+    background: var(--select-bg);
+    border-color: #BFDBFE;
+    color: var(--select);
+    font-weight: 600;
+  }}
+  .hs-name {{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }}
+  .hs-badge {{
+    flex-shrink: 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--surface-muted);
+  }}
+  .hs-badge.danger {{
+    color: var(--danger);
+    border-color: #FECACA;
+    background: var(--danger-bg);
+  }}
+  .hs-badge.cycle {{
+    color: var(--cycle);
+    border-color: #FED7AA;
+    background: var(--cycle-bg);
+  }}
+  .hs-badge.hub {{
+    color: var(--select);
+    border-color: #BFDBFE;
+    background: var(--select-bg);
+  }}
+  .hs-empty {{
+    font-size: 11.5px;
+    color: var(--subtle);
+    padding: 4px;
+  }}
   #canvas-wrap {{
     flex: 1;
+    min-width: 0;
     position: relative;
     overflow: hidden;
-    background: radial-gradient(circle at top left, #1e293b 0%, #0f172a 60%);
+    background: var(--bg);
     cursor: grab;
   }}
   #canvas-wrap.dragging {{ cursor: grabbing; }}
+  #breadcrumb {{
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 5;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }}
+  #breadcrumb.visible {{ display: inline-flex; }}
+  #breadcrumb .bc-area {{
+    font-family: var(--mono);
+    font-weight: 600;
+    color: var(--text);
+  }}
+  #breadcrumb button {{
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--select);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 0;
+    cursor: pointer;
+  }}
+  #breadcrumb button:hover {{ text-decoration: underline; }}
+  #empty-state {{
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 4;
+  }}
+  #empty-state.visible {{ display: flex; }}
+  .empty-card {{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 28px;
+    text-align: center;
+    color: var(--text);
+  }}
+  .empty-card .empty-title {{ font-size: 14px; font-weight: 600; margin-bottom: 4px; }}
+  .empty-card .empty-sub {{ font-size: 12px; color: var(--muted); }}
   svg {{
     width: 100%;
     height: 100%;
     display: block;
     user-select: none;
   }}
-  #inspector {{
-    width: 340px;
-    background: var(--panel);
-    border-left: 1px solid var(--border);
-    padding: 16px;
-    overflow-y: auto;
-    font-size: 13px;
-  }}
-  #inspector h2 {{
-    margin: 0 0 8px 0;
-    font-size: 14px;
-    word-break: break-all;
-  }}
-  .meta-row {{
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-  }}
-  .pill {{
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    background: var(--card);
-    border: 1px solid var(--border);
-  }}
-  .pill.danger {{
-    background: rgba(239, 68, 68, 0.2);
-    border-color: var(--danger);
-    color: #fca5a5;
-  }}
-  .pill.warn {{
-    background: rgba(245, 158, 11, 0.2);
-    border-color: var(--warn);
-    color: #fcd34d;
-  }}
-  .section {{
-    margin-top: 14px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-  }}
-  .section h3 {{
-    margin: 0 0 6px 0;
-    font-size: 12px;
-    color: var(--muted);
-    font-weight: 600;
-  }}
-  ul.link-list {{
-    margin: 0;
-    padding-left: 16px;
-    list-style: disc;
-  }}
-  ul.link-list li {{
-    margin-bottom: 4px;
-    word-break: break-all;
-  }}
-  a.node-link {{
-    color: var(--accent);
-    text-decoration: none;
-    cursor: pointer;
-  }}
-  a.node-link:hover {{ text-decoration: underline; }}
-  .sym-list {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }}
-  .sym {{
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 2px 6px;
-  }}
   .legend {{
     position: absolute;
     left: 12px;
     bottom: 12px;
-    background: rgba(17, 24, 39, 0.9);
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 8px 10px;
+    border-radius: 6px;
+    padding: 6px 10px;
     font-size: 11px;
     color: var(--muted);
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
     pointer-events: none;
+    z-index: 4;
   }}
   .legend-dot {{
     display: inline-block;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
     margin-right: 4px;
     vertical-align: middle;
   }}
-  .empty-hint {{ color: var(--muted); font-size: 12px; }}
-  .node-rect {{ cursor: pointer; transition: stroke-width 0.12s; }}
-  .node-dim {{ opacity: 0.22; }}
-  .edge-dim {{ opacity: 0.1; }}
-  .edge-highlight {{ opacity: 1 !important; stroke-width: 2.2px !important; }}
+  #inspector {{
+    width: 320px;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+  }}
+  #inspector h2 {{
+    margin: 0 0 8px 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    word-break: break-all;
+    color: var(--text);
+  }}
+  .meta-row {{
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }}
+  .tag {{
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: var(--mono);
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }}
+  .tag.danger {{
+    background: var(--danger-bg);
+    border-color: #FECACA;
+    color: var(--danger);
+  }}
+  .tag.cycle {{
+    background: var(--cycle-bg);
+    border-color: #FED7AA;
+    color: var(--cycle);
+  }}
+  .tag.impact1 {{
+    background: var(--impact1-bg);
+    border-color: #FDE68A;
+    color: var(--impact1);
+  }}
+  .tag.impact2 {{
+    background: var(--impact2-bg);
+    border-color: #DDD6FE;
+    color: var(--impact2);
+  }}
+  .section {{
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }}
+  .section h3 {{
+    margin: 0 0 6px 0;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  .section h3 .dot {{
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    margin-right: 5px;
+    vertical-align: middle;
+  }}
+  ul.link-list {{
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }}
+  ul.link-list li {{
+    word-break: break-all;
+  }}
+  button.node-link {{
+    appearance: none;
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 3px 6px;
+    cursor: pointer;
+    word-break: break-all;
+  }}
+  button.node-link:hover {{
+    background: var(--surface-muted);
+    border-color: var(--border);
+    color: var(--select);
+  }}
+  .sym-list {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }}
+  .sym {{
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: var(--text);
+  }}
+  .empty-hint {{ color: var(--subtle); font-size: 12px; }}
+  .clickable {{ cursor: pointer; }}
+  .dimmed {{ opacity: 0.22; }}
+  .edge-dim {{ opacity: 0.08; }}
+  @media (max-width: 1040px) {{
+    #hotspots {{ width: 210px; }}
+    #inspector {{ width: 260px; }}
+  }}
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">CODE_MAP</h1>
-  <div class="stats" id="stats"></div>
+  <div class="brand">
+    <h1 id="title">CODE_MAP</h1>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="mode-group" role="tablist" aria-label="보기 모드">
+    <button class="mode-btn" data-mode="areas">영역 요약</button>
+    <button class="mode-btn" data-mode="issues">문제만 보기</button>
+    <button class="mode-btn" data-mode="files">파일 전체</button>
+  </div>
   <div class="controls">
     <input id="search" type="search" placeholder="경로 또는 심볼 검색..." />
-    <button class="filter-btn active" data-filter="all">전체</button>
-    <button class="filter-btn" data-filter="oversized">초과 파일</button>
-    <button class="filter-btn" data-filter="cycle">순환 의존</button>
-    <button class="filter-btn" id="reset-view">뷰 초기화</button>
+    <label class="toggle hidden" id="wrap-neighbors">
+      <input type="checkbox" id="toggle-neighbors" />
+      직접 연결된 이웃 파일 함께 보기
+    </label>
+    <label class="toggle" id="wrap-all-edges">
+      <input type="checkbox" id="toggle-all-edges" />
+      전체 선 표시
+    </label>
+    <button class="ghost-btn" id="reset-view">뷰 초기화</button>
   </div>
 </header>
 <main>
+  <aside id="hotspots" aria-label="위험·핵심 파일"></aside>
   <div id="canvas-wrap">
+    <div id="breadcrumb">
+      <button type="button" id="bc-back">← 영역 요약</button>
+      <span>/</span>
+      <span class="bc-area" id="bc-area"></span>
+      <span>·</span>
+      <button type="button" id="bc-all">전체 파일 보기</button>
+    </div>
+    <div id="empty-state">
+      <div class="empty-card">
+        <div class="empty-title" id="empty-title">경고 파일 없음</div>
+        <div class="empty-sub" id="empty-sub"></div>
+      </div>
+    </div>
     <svg id="graph" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"></path>
+        <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8"></path>
+        </marker>
+        <marker id="arrow-out" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8"></path>
+        </marker>
+        <marker id="arrow-impact1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#B45309"></path>
+        </marker>
+        <marker id="arrow-impact2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#6D28D9"></path>
         </marker>
         <marker id="arrow-cycle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"></path>
-        </marker>
-        <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"></path>
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#9A3412"></path>
         </marker>
       </defs>
       <g id="viewport">
+        <g id="groups"></g>
         <g id="edges"></g>
         <g id="nodes"></g>
       </g>
     </svg>
     <div class="legend" id="legend"></div>
   </div>
-  <aside id="inspector">
-    <div class="empty-hint">노드를 클릭하면 줄 수, 심볼, 호출/피호출 관계를 표시합니다.</div>
+  <aside id="inspector" aria-label="파일 상세">
+    <div class="empty-hint">영역 카드 또는 파일 노드를 클릭하면 줄 수, 심볼, 참조 및 1차·2차 영향 범위를 표시합니다.</div>
   </aside>
 </main>
 <script id="code-map-data" type="application/json">{embedded_json}</script>
 <script>
 (() => {{
   const data = JSON.parse(document.getElementById("code-map-data").textContent);
-  const PALETTE = [
-    "#38bdf8", "#a78bfa", "#34d399", "#fb7185",
-    "#60a5fa", "#f472b6", "#2dd4bf", "#facc15",
-    "#c084fc", "#4ade80", "#f97316", "#818cf8"
-  ];
-  const NODE_W = 210;
-  const NODE_H = 54;
-  const COL_GAP = 70;
-  const ROW_GAP = 28;
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif';
 
-  document.getElementById("title").textContent = "CODE_MAP — " + data.project;
-  const s = data.summary;
-  const statsEl = document.getElementById("stats");
-  statsEl.innerHTML =
-    `<span>파일 <strong>${{s.total_files}}</strong></span>` +
-    `<span>줄 <strong>${{s.total_lines}}</strong></span>` +
-    `<span>간선 <strong>${{s.total_edges}}</strong></span>` +
-    `<span class="${{s.oversized_count ? "badge-danger" : ""}}">>${{data.max_lines}}줄 <strong>${{s.oversized_count}}</strong></span>` +
-    `<span class="${{s.cycle_count ? "badge-warn" : ""}}">순환 <strong>${{s.cycle_count}}</strong></span>`;
+  const C = {{
+    surface: "#FFFFFF",
+    border: "#E2E5EA",
+    borderStrong: "#CBD1DA",
+    text: "#16181D",
+    muted: "#5C6470",
+    subtle: "#8A93A2",
+    select: "#1D4ED8",
+    selectBg: "#EFF6FF",
+    impact1: "#B45309",
+    impact1Bg: "#FFFBEB",
+    impact2: "#6D28D9",
+    impact2Bg: "#F5F3FF",
+    danger: "#B91C1C",
+    dangerBg: "#FEF2F2",
+    cycle: "#9A3412",
+    cycleBg: "#FFF7ED",
+    edgeMuted: "#94A3B8"
+  }};
 
-  const folders = [...new Set(data.nodes.map(n => n.folder))].sort();
-  const folderColor = new Map();
-  folders.forEach((f, i) => folderColor.set(f, PALETTE[i % PALETTE.length]));
+  const AREA_CARD_W = 244;
+  const AREA_CARD_H = 104;
+  const FILE_W = 228;
+  const FILE_H = 54;
 
-  const positions = new Map();
   const nodeMap = new Map();
-  const byFolder = new Map();
   for (const n of data.nodes) {{
     nodeMap.set(n.path, n);
-    if (!byFolder.has(n.folder)) byFolder.set(n.folder, []);
-    byFolder.get(n.folder).push(n);
   }}
-  folders.forEach((folder, colIdx) => {{
-    const items = byFolder.get(folder);
-    items.forEach((n, rowIdx) => {{
-      positions.set(n.path, {{
-        x: 40 + colIdx * (NODE_W + COL_GAP),
-        y: 40 + rowIdx * (NODE_H + ROW_GAP)
-      }});
-    }});
-  }});
-
-  const legend = document.getElementById("legend");
-  legend.innerHTML =
-    folders.slice(0, 8).map(f =>
-      `<span><span class="legend-dot" style="background:${{folderColor.get(f)}}"></span>${{escapeHtml(f)}}</span>`
-    ).join("") +
-    `<span><span class="legend-dot" style="background:#ef4444"></span>>${{data.max_lines}}줄</span>` +
-    `<span><span class="legend-dot" style="background:#f59e0b"></span>순환 의존</span>`;
-
-  const svg = document.getElementById("graph");
-  const viewport = document.getElementById("viewport");
-  const edgesLayer = document.getElementById("edges");
-  const nodesLayer = document.getElementById("nodes");
-  const inspector = document.getElementById("inspector");
-  const canvasWrap = document.getElementById("canvas-wrap");
-
-  let viewX = 0, viewY = 0, scale = 1;
-  let activeFilter = "all";
-  let searchQuery = "";
-  let selectedPath = null;
 
   function escapeHtml(text) {{
     return String(text)
@@ -936,170 +1206,704 @@ def render_html(data: dict[str, Any]) -> str:
 
   function el(tag, attrs = {{}}) {{
     const node = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
     return node;
   }}
+
+  function computeAreas(nodes) {{
+    const nonRoot = nodes.filter(n => n.folder !== ".");
+    const topSet = new Set(nonRoot.map(n => n.path.split("/")[0]));
+    let useDepth2 = false;
+    if (topSet.size === 1) {{
+      const depth2Set = new Set();
+      for (const n of nonRoot) {{
+        const parts = n.path.split("/");
+        if (parts.length >= 3) depth2Set.add(parts[0] + "/" + parts[1]);
+      }}
+      if (depth2Set.size >= 2) useDepth2 = true;
+    }}
+    const nodeArea = new Map();
+    const areaInfo = new Map();
+    for (const n of nodes) {{
+      const parts = n.path.split("/");
+      let area = "(root)";
+      if (parts.length >= 2) {{
+        area = (useDepth2 && parts.length >= 3) ? (parts[0] + "/" + parts[1]) : parts[0];
+      }}
+      nodeArea.set(n.path, area);
+      if (!areaInfo.has(area)) {{
+        areaInfo.set(area, {{ name: area, files: [], totalLines: 0, oversized: 0, cycle: 0 }});
+      }}
+      const info = areaInfo.get(area);
+      info.files.push(n);
+      info.totalLines += n.lines;
+      if (n.oversized) info.oversized += 1;
+      if (n.in_cycle) info.cycle += 1;
+    }}
+    const areaNames = [...areaInfo.keys()].sort((a, b) => a.localeCompare(b));
+    const areaEdgesMap = new Map();
+    for (const e of data.edges) {{
+      const sa = nodeArea.get(e.source);
+      const ta = nodeArea.get(e.target);
+      if (!sa || !ta || sa === ta) continue;
+      const key = sa + "->" + ta;
+      if (!areaEdgesMap.has(key)) {{
+        areaEdgesMap.set(key, {{ source: sa, target: ta, count: 0, hasCycle: false }});
+      }}
+      const entry = areaEdgesMap.get(key);
+      entry.count += 1;
+      if (e.in_cycle) entry.hasCycle = true;
+    }}
+    return {{ nodeArea, areaInfo, areaNames, areaEdges: [...areaEdgesMap.values()] }};
+  }}
+
+  const areaData = computeAreas(data.nodes);
+
+  function computeImpact(targetPath) {{
+    const target = nodeMap.get(targetPath);
+    if (!target) return {{ outgoing: new Set(), impact1: new Set(), impact2: new Set() }};
+    const outgoing = new Set(target.imports.filter(p => p !== targetPath && nodeMap.has(p)));
+    const impact1 = new Set(target.imported_by.filter(p => p !== targetPath && nodeMap.has(p)));
+    const visited = new Set([targetPath, ...impact1]);
+    const queue = [...impact1];
+    const impact2 = new Set();
+    while (queue.length > 0) {{
+      const cur = queue.shift();
+      const cn = nodeMap.get(cur);
+      if (!cn) continue;
+      for (const caller of cn.imported_by) {{
+        if (!visited.has(caller) && nodeMap.has(caller)) {{
+          visited.add(caller);
+          impact2.add(caller);
+          queue.push(caller);
+        }}
+      }}
+    }}
+    return {{ outgoing, impact1, impact2 }};
+  }}
+
+  function truncate(text, maxLen) {{
+    if (text.length <= maxLen) return text;
+    return text.slice(0, maxLen - 1) + "…";
+  }}
+
+  document.getElementById("title").textContent = "CODE_MAP — " + data.project;
+  const s = data.summary;
+  document.getElementById("stats").innerHTML =
+    `<span>영역 <strong>${{areaData.areaNames.length}}</strong></span>` +
+    `<span>파일 <strong>${{s.total_files}}</strong></span>` +
+    `<span>줄 <strong>${{s.total_lines.toLocaleString()}}</strong></span>` +
+    `<span class="${{s.oversized_count ? "stat-danger" : ""}}">>${{data.max_lines}} <strong>${{s.oversized_count}}</strong></span>` +
+    `<span class="${{s.cycle_count ? "stat-cycle" : ""}}">순환 <strong>${{s.cycle_count}}</strong></span>`;
+
+  let viewMode = data.nodes.length > 20 ? "areas" : "files";
+  let activeArea = null;
+  let selectedPath = null;
+  let showNeighbors = false;
+  let showAllEdges = false;
+  let searchQuery = "";
+  let viewX = 0, viewY = 0, scale = 1;
+
+  const customPositions = new Map();
+  let lastLayoutPositions = new Map();
+  let lastLayoutSize = {{ w: FILE_W, h: FILE_H }};
+
+  const hotspotsEl = document.getElementById("hotspots");
+  const svg = document.getElementById("graph");
+  const viewport = document.getElementById("viewport");
+  const groupsLayer = document.getElementById("groups");
+  const edgesLayer = document.getElementById("edges");
+  const nodesLayer = document.getElementById("nodes");
+  const inspector = document.getElementById("inspector");
+  const canvasWrap = document.getElementById("canvas-wrap");
+  const breadcrumb = document.getElementById("breadcrumb");
+  const bcArea = document.getElementById("bc-area");
+  const emptyState = document.getElementById("empty-state");
+  const emptyTitle = document.getElementById("empty-title");
+  const emptySub = document.getElementById("empty-sub");
+  const legendEl = document.getElementById("legend");
+  const wrapNeighbors = document.getElementById("wrap-neighbors");
+  const wrapAllEdges = document.getElementById("wrap-all-edges");
+  const toggleNeighbors = document.getElementById("toggle-neighbors");
+  const toggleAllEdges = document.getElementById("toggle-all-edges");
+  const searchInput = document.getElementById("search");
 
   function applyTransform() {{
     viewport.setAttribute("transform", `translate(${{viewX}},${{viewY}}) scale(${{scale}})`);
   }}
 
-  function matchesFilter(n) {{
-    if (activeFilter === "oversized" && !n.oversized) return false;
-    if (activeFilter === "cycle" && !n.in_cycle) return false;
-    if (searchQuery) {{
-      const q = searchQuery.toLowerCase();
-      const hitPath = n.path.toLowerCase().includes(q);
-      const hitSym = n.symbols.some(sym => sym.toLowerCase().includes(q));
-      if (!hitPath && !hitSym) return false;
+  function fitViewport(boundsW, boundsH) {{
+    const rect = canvasWrap.getBoundingClientRect();
+    if (!rect.width || !rect.height || !boundsW || !boundsH) {{
+      viewX = 24; viewY = 24; scale = 1;
+      applyTransform();
+      return;
     }}
-    return true;
+    const padX = 48;
+    const padY = 64;
+    const sx = (rect.width - padX * 2) / boundsW;
+    const sy = (rect.height - padY * 2) / boundsH;
+    scale = Math.max(0.3, Math.min(1.05, Math.min(sx, sy)));
+    viewX = (rect.width - boundsW * scale) / 2;
+    viewY = Math.max(36, (rect.height - boundsH * scale) / 2);
+    applyTransform();
   }}
 
-  function edgePath(src, dst) {{
-    const p1 = positions.get(src);
-    const p2 = positions.get(dst);
-    const x1 = p1.x + NODE_W;
-    const y1 = p1.y + NODE_H / 2;
-    const x2 = p2.x;
-    const y2 = p2.y + NODE_H / 2;
-    if (Math.abs(p1.x - p2.x) < 1) {{
-      const loopX = p1.x + NODE_W + 46;
-      return `M ${{x1}} ${{y1}} C ${{loopX}} ${{y1}}, ${{loopX}} ${{y2}}, ${{p2.x + NODE_W}} ${{y2}}`;
-    }}
-    if (x2 < x1) {{
-      const dx = Math.max(40, (x1 - x2) * 0.35);
-      return `M ${{p1.x}} ${{y1}} C ${{p1.x - dx}} ${{y1}}, ${{p2.x + NODE_W + dx}} ${{y2}}, ${{p2.x + NODE_W}} ${{y2}}`;
-    }}
-    const dx = Math.max(36, (x2 - x1) * 0.45);
-    return `M ${{x1}} ${{y1}} C ${{x1 + dx}} ${{y1}}, ${{x2 - dx}} ${{y2}}, ${{x2}} ${{y2}}`;
+  function centerOn(path) {{
+    const pos = lastLayoutPositions.get(path);
+    if (!pos) return;
+    const rect = canvasWrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cx = pos.x + lastLayoutSize.w / 2;
+    const cy = pos.y + lastLayoutSize.h / 2;
+    if (scale < 0.65) scale = 0.85;
+    viewX = rect.width / 2 - cx * scale;
+    viewY = rect.height / 2 - cy * scale;
+    applyTransform();
   }}
 
-  function render() {{
+  function renderHotspots() {{
+    const oversized = data.nodes
+      .filter(n => n.oversized)
+      .sort((a, b) => b.lines - a.lines || a.path.localeCompare(b.path));
+    const cycles = data.nodes
+      .filter(n => n.in_cycle)
+      .sort((a, b) => a.path.localeCompare(b.path));
+    const hubs = data.nodes
+      .filter(n => n.imported_by.length > 0)
+      .sort((a, b) => b.imported_by.length - a.imported_by.length || a.path.localeCompare(b.path))
+      .slice(0, 10);
+
+    function sectionHtml(title, count, items, emptyText, badgeFn) {{
+      const body = items.length
+        ? items.map(n => {{
+            const fileName = n.path.split("/").pop();
+            const isAct = n.path === selectedPath ? " active" : "";
+            return `<button type="button" class="hs-item${{isAct}}" data-hs="${{escapeHtml(n.path)}}" title="${{escapeHtml(n.path)}}">` +
+              `<span class="hs-name">${{escapeHtml(fileName)}}</span>${{badgeFn(n)}}</button>`;
+          }}).join("")
+        : `<div class="hs-empty">${{emptyText}}</div>`;
+      return `<div class="hs-section"><div class="hs-title"><span>${{title}}</span><span class="hs-count">${{count}}</span></div><div class="hs-list">${{body}}</div></div>`;
+    }}
+
+    hotspotsEl.innerHTML =
+      sectionHtml(
+        `>${{data.max_lines}}줄 초과`,
+        oversized.length,
+        oversized,
+        "없음",
+        n => `<span class="hs-badge danger">${{n.lines}}L</span>`
+      ) +
+      sectionHtml(
+        "순환 의존",
+        cycles.length,
+        cycles,
+        "없음",
+        () => `<span class="hs-badge cycle">순환</span>`
+      ) +
+      sectionHtml(
+        "핵심 허브",
+        hubs.length,
+        hubs,
+        "피호출 파일 없음",
+        n => `<span class="hs-badge hub">${{n.imported_by.length}}곳</span>`
+      );
+
+    hotspotsEl.querySelectorAll("button[data-hs]").forEach(btn => {{
+      btn.addEventListener("click", () => focusFile(btn.getAttribute("data-hs")));
+    }});
+  }}
+
+  function renderControls() {{
+    document.querySelectorAll("button[data-mode]").forEach(btn => {{
+      btn.classList.toggle("active", btn.getAttribute("data-mode") === viewMode);
+    }});
+    wrapNeighbors.classList.toggle("hidden", viewMode !== "issues");
+    wrapAllEdges.classList.toggle("hidden", viewMode === "areas");
+
+    if (viewMode === "files" && activeArea) {{
+      breadcrumb.classList.add("visible");
+      bcArea.textContent = activeArea;
+    }} else {{
+      breadcrumb.classList.remove("visible");
+    }}
+
+    if (viewMode === "areas") {{
+      legendEl.innerHTML =
+        `<span><span class="legend-dot" style="background:${{C.borderStrong}}"></span>영역 카드 클릭 시 파일 상세</span>` +
+        `<span><span class="legend-dot" style="background:${{C.danger}}"></span>>${{data.max_lines}}줄 초과</span>` +
+        `<span><span class="legend-dot" style="background:${{C.cycle}}"></span>순환 의존</span>`;
+    }} else {{
+      legendEl.innerHTML =
+        `<span><span class="legend-dot" style="background:${{C.select}}"></span>선택 / 참조</span>` +
+        `<span><span class="legend-dot" style="background:${{C.impact1}}"></span>1차 영향(직접)</span>` +
+        `<span><span class="legend-dot" style="background:${{C.impact2}}"></span>2차 영향(간접)</span>` +
+        `<span><span class="legend-dot" style="background:${{C.danger}}"></span>>${{data.max_lines}}줄</span>` +
+        `<span><span class="legend-dot" style="background:${{C.cycle}}"></span>순환</span>`;
+    }}
+  }}
+
+  function renderInspector() {{
+    if (!selectedPath || !nodeMap.has(selectedPath)) {{
+      inspector.innerHTML =
+        `<div class="empty-hint">영역 카드 또는 파일 노드를 클릭하면 줄 수, 심볼, 참조 및 1차·2차 영향 범위를 표시합니다.</div>`;
+      return;
+    }}
+    const n = nodeMap.get(selectedPath);
+    const imp = computeImpact(selectedPath);
+    const area = areaData.nodeArea.get(selectedPath) || n.folder;
+
+    const tags = [
+      `<span class="tag">${{escapeHtml(area)}}</span>`,
+      `<span class="tag">${{escapeHtml(n.language)}}</span>`,
+      `<span class="tag">${{n.lines}}줄</span>`
+    ];
+    if (n.oversized) tags.push(`<span class="tag danger">>${{data.max_lines}}줄 초과</span>`);
+    if (n.in_cycle) tags.push(`<span class="tag cycle">순환 의존</span>`);
+
+    function linkList(items, emptyText) {{
+      if (!items.length) return `<ul class="link-list"><li class="empty-hint">${{emptyText}}</li></ul>`;
+      return `<ul class="link-list">` +
+        items.map(p => `<li><button type="button" class="node-link" data-jump="${{escapeHtml(p)}}">${{escapeHtml(p)}}</button></li>`).join("") +
+        `</ul>`;
+    }}
+
+    const symsHtml = n.symbols.length
+      ? n.symbols.map(sym => `<span class="sym">${{escapeHtml(sym)}}</span>`).join("")
+      : `<span class="empty-hint">추출된 심볼 없음</span>`;
+
+    const outList = [...imp.outgoing].sort();
+    const imp1List = [...imp.impact1].sort();
+    const imp2List = [...imp.impact2].sort();
+
+    inspector.innerHTML =
+      `<h2>${{escapeHtml(n.path)}}</h2>` +
+      `<div class="meta-row">${{tags.join("")}}</div>` +
+      `<div class="section"><h3><span><span class="dot" style="background:${{C.select}}"></span>참조하는 파일</span><span>${{outList.length}}</span></h3>${{linkList(outList, "없음")}}</div>` +
+      `<div class="section"><h3><span><span class="dot" style="background:${{C.impact1}}"></span>1차 영향(직접)</span><span>${{imp1List.length}}</span></h3>${{linkList(imp1List, "없음")}}</div>` +
+      `<div class="section"><h3><span><span class="dot" style="background:${{C.impact2}}"></span>2차 영향(간접)</span><span>${{imp2List.length}}</span></h3>${{linkList(imp2List, "없음")}}</div>` +
+      `<div class="section"><h3><span>심볼</span><span>${{n.symbols.length}}</span></h3><div class="sym-list">${{symsHtml}}</div></div>`;
+
+    inspector.querySelectorAll("button[data-jump]").forEach(btn => {{
+      btn.addEventListener("click", () => focusFile(btn.getAttribute("data-jump")));
+    }});
+  }}
+
+  function setEmpty(visible, title = "", sub = "") {{
+    emptyState.classList.toggle("visible", visible);
+    if (visible) {{
+      emptyTitle.textContent = title;
+      emptySub.textContent = sub;
+    }}
+  }}
+
+  function renderAreaSummary(autoFit) {{
+    groupsLayer.innerHTML = "";
     edgesLayer.innerHTML = "";
     nodesLayer.innerHTML = "";
 
-    const visibleSet = new Set(data.nodes.filter(matchesFilter).map(n => n.path));
+    const q = searchQuery.toLowerCase();
+    const areas = areaData.areaNames.filter(name => {{
+      if (!q) return true;
+      if (name.toLowerCase().includes(q)) return true;
+      return areaData.areaInfo.get(name).files.some(
+        n => n.path.toLowerCase().includes(q) || n.symbols.some(sym => sym.toLowerCase().includes(q))
+      );
+    }});
+
+    if (!areas.length) {{
+      setEmpty(true, "일치하는 영역 없음", "검색어를 지우거나 다른 키워드로 확인하세요.");
+      return;
+    }}
+    setEmpty(false);
+
+    const cols = Math.max(1, Math.min(3, Math.ceil(Math.sqrt(areas.length))));
+    const gapX = 96;
+    const gapY = 64;
+    const pad = 40;
+    const posMap = new Map();
+
+    areas.forEach((name, idx) => {{
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      posMap.set(name, {{
+        x: pad + col * (AREA_CARD_W + gapX),
+        y: pad + row * (AREA_CARD_H + gapY)
+      }});
+    }});
+
+    const totalRows = Math.ceil(areas.length / cols);
+    const boundsW = pad * 2 + cols * AREA_CARD_W + (cols - 1) * gapX;
+    const boundsH = pad * 2 + totalRows * AREA_CARD_H + (totalRows - 1) * gapY;
+    lastLayoutPositions = posMap;
+    lastLayoutSize = {{ w: AREA_CARD_W, h: AREA_CARD_H }};
+
+    const visibleAreaSet = new Set(areas);
+    const edgeLookup = new Set(areaData.areaEdges.map(e => e.source + "->" + e.target));
+
+    for (const e of areaData.areaEdges) {{
+      if (!visibleAreaSet.has(e.source) || !visibleAreaSet.has(e.target)) continue;
+      const p1 = posMap.get(e.source);
+      const p2 = posMap.get(e.target);
+      const c1x = p1.x + AREA_CARD_W / 2;
+      const c1y = p1.y + AREA_CARD_H / 2;
+      const c2x = p2.x + AREA_CARD_W / 2;
+      const c2y = p2.y + AREA_CARD_H / 2;
+      const dx = c2x - c1x;
+      const dy = c2y - c1y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ux = dx / dist;
+      const uy = dy / dist;
+
+      const x1 = c1x + ux * (Math.abs(ux) > Math.abs(uy) ? AREA_CARD_W / 2 : (AREA_CARD_H / 2) / Math.max(0.01, Math.abs(uy)) * Math.abs(ux));
+      const y1 = c1y + uy * (Math.abs(uy) >= Math.abs(ux) ? AREA_CARD_H / 2 : (AREA_CARD_W / 2) / Math.max(0.01, Math.abs(ux)) * Math.abs(uy));
+      const x2 = c2x - ux * (Math.abs(ux) > Math.abs(uy) ? AREA_CARD_W / 2 : (AREA_CARD_H / 2) / Math.max(0.01, Math.abs(uy)) * Math.abs(ux));
+      const y2 = c2y - uy * (Math.abs(uy) >= Math.abs(ux) ? AREA_CARD_H / 2 : (AREA_CARD_W / 2) / Math.max(0.01, Math.abs(ux)) * Math.abs(uy));
+
+      const hasReverse = edgeLookup.has(e.target + "->" + e.source);
+      const curveOffset = hasReverse ? 22 : (Math.abs(dx) < 10 || Math.abs(dy) < 10 ? 0 : 12);
+      const nx = -uy;
+      const ny = ux;
+      const mx = (x1 + x2) / 2 + nx * curveOffset;
+      const my = (y1 + y2) / 2 + ny * curveOffset;
+
+      const d = `M ${{x1.toFixed(1)}} ${{y1.toFixed(1)}} Q ${{mx.toFixed(1)}} ${{my.toFixed(1)}} ${{x2.toFixed(1)}} ${{y2.toFixed(1)}}`;
+      const stroke = e.hasCycle ? C.cycle : C.edgeMuted;
+      const marker = e.hasCycle ? "url(#arrow-cycle)" : "url(#arrow-muted)";
+      edgesLayer.appendChild(el("path", {{
+        d,
+        fill: "none",
+        stroke,
+        "stroke-width": Math.min(3, 1.1 + e.count * 0.2).toFixed(2),
+        "marker-end": marker
+      }}));
+
+      // Midpoint of quadratic bezier at t=0.5.
+      const lx = 0.25 * x1 + 0.5 * mx + 0.25 * x2;
+      const ly = 0.25 * y1 + 0.5 * my + 0.25 * y2;
+      const labelStr = String(e.count);
+      const pillW = Math.max(20, labelStr.length * 8 + 10);
+      const lg = el("g", {{ transform: `translate(${{lx.toFixed(1)}},${{ly.toFixed(1)}})` }});
+      lg.appendChild(el("rect", {{
+        x: -pillW / 2, y: -9, width: pillW, height: 18, rx: 9,
+        fill: C.surface, stroke: e.hasCycle ? "#FED7AA" : C.borderStrong, "stroke-width": 1
+      }}));
+      const lt = el("text", {{
+        x: 0, y: 4, "text-anchor": "middle",
+        fill: e.hasCycle ? C.cycle : C.muted,
+        "font-family": MONO, "font-size": 10.5, "font-weight": 600
+      }});
+      lt.textContent = labelStr;
+      lg.appendChild(lt);
+      edgesLayer.appendChild(lg);
+    }}
+
+    for (const name of areas) {{
+      const info = areaData.areaInfo.get(name);
+      const pos = posMap.get(name);
+      const g = el("g", {{ class: "clickable", transform: `translate(${{pos.x}},${{pos.y}})` }});
+      const borderColor = info.oversized > 0 ? "#FECACA" : (info.cycle > 0 ? "#FED7AA" : C.borderStrong);
+      g.appendChild(el("rect", {{
+        width: AREA_CARD_W, height: AREA_CARD_H, rx: 8, ry: 8,
+        fill: C.surface, stroke: borderColor, "stroke-width": 1.2
+      }}));
+
+      const nameEl = el("text", {{
+        x: 16, y: 28, fill: C.text,
+        "font-family": MONO, "font-size": 13, "font-weight": 700
+      }});
+      nameEl.textContent = truncate(name, 26);
+      g.appendChild(nameEl);
+
+      const metaEl = el("text", {{
+        x: 16, y: 50, fill: C.muted,
+        "font-family": SANS, "font-size": 12
+      }});
+      metaEl.textContent = `파일 ${{info.files.length}}개 · 총 ${{info.totalLines.toLocaleString()}}줄`;
+      g.appendChild(metaEl);
+
+      let bx = 16;
+      const chip = (label, fg, bg, bc) => {{
+        const w = label.length * 6.8 + 14;
+        g.appendChild(el("rect", {{
+          x: bx, y: 66, width: w, height: 22, rx: 4,
+          fill: bg, stroke: bc, "stroke-width": 1
+        }}));
+        const t = el("text", {{
+          x: bx + w / 2, y: 81, "text-anchor": "middle",
+          fill: fg, "font-family": MONO, "font-size": 10.5, "font-weight": 600
+        }});
+        t.textContent = label;
+        g.appendChild(t);
+        bx += w + 6;
+      }};
+
+      if (info.oversized > 0) chip(`>${{data.max_lines}} ${{info.oversized}}`, C.danger, C.dangerBg, "#FECACA");
+      if (info.cycle > 0) chip(`순환 ${{info.cycle}}`, C.cycle, C.cycleBg, "#FED7AA");
+      if (info.oversized === 0 && info.cycle === 0) chip("경고 없음", C.muted, "#F1F3F6", C.border);
+
+      const titleTag = el("title");
+      titleTag.textContent = `${{name}} 클릭 시 해당 영역 파일 보기`;
+      g.appendChild(titleTag);
+
+      g.addEventListener("click", () => {{
+        activeArea = name;
+        selectedPath = null;
+        viewMode = "files";
+        renderAll(true);
+      }});
+      nodesLayer.appendChild(g);
+    }}
+
+    if (autoFit) fitViewport(boundsW, boundsH);
+  }}
+
+  function buildFileNodes() {{
+    const q = searchQuery.toLowerCase();
+    const matchesSearch = (n) => {{
+      if (!q) return true;
+      return n.path.toLowerCase().includes(q) ||
+        n.symbols.some(sym => sym.toLowerCase().includes(q));
+    }};
+
+    if (viewMode === "issues") {{
+      const problemNodes = data.nodes.filter(n => n.oversized || n.in_cycle);
+      if (problemNodes.length === 0) {{
+        return {{ nodes: [], neighborSet: new Set(), problemCount: 0 }};
+      }}
+      const problemSet = new Set(problemNodes.map(n => n.path));
+      const neighborSet = new Set();
+      if (showNeighbors) {{
+        for (const p of problemNodes) {{
+          for (const dep of p.imports) {{
+            if (!problemSet.has(dep) && nodeMap.has(dep)) neighborSet.add(dep);
+          }}
+          for (const caller of p.imported_by) {{
+            if (!problemSet.has(caller) && nodeMap.has(caller)) neighborSet.add(caller);
+          }}
+        }}
+      }}
+      const combined = data.nodes
+        .filter(n => problemSet.has(n.path) || neighborSet.has(n.path))
+        .filter(matchesSearch);
+      return {{ nodes: combined, neighborSet, problemCount: problemNodes.length }};
+    }}
+
+    const scoped = activeArea
+      ? data.nodes.filter(n => areaData.nodeArea.get(n.path) === activeArea)
+      : data.nodes;
+    return {{ nodes: scoped.filter(matchesSearch), neighborSet: new Set(), problemCount: -1 }};
+  }}
+
+  function computeFileLayout(visibleNodes) {{
+    const groups = new Map();
+    for (const n of visibleNodes) {{
+      const key = areaData.nodeArea.get(n.path) || n.folder;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(n);
+    }}
+    const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    const positions = new Map();
+    const groupBoxes = [];
+    const padX = 36;
+    const padY = 56;
+    const boxPad = 14;
+    const headerH = 26;
+    const rowGap = 12;
+    const colGap = 40;
+    const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(keys.length * 1.4))));
+
+    const colItems = Array.from({{ length: cols }}, () => []);
+    keys.forEach((k, idx) => colItems[idx % cols].push(k));
+
+    let maxW = 0;
+    let maxH = 0;
+
+    for (let c = 0; c < cols; c++) {{
+      let y = padY;
+      const x = padX + c * (FILE_W + boxPad * 2 + colGap);
+      for (const k of colItems[c]) {{
+        const items = groups.get(k);
+        const boxH = headerH + boxPad + items.length * FILE_H + Math.max(0, items.length - 1) * rowGap + boxPad;
+        const boxW = FILE_W + boxPad * 2;
+        groupBoxes.push({{ name: k, x, y, w: boxW, h: boxH, count: items.length }});
+        items.forEach((n, rIdx) => {{
+          const customKey = `${{viewMode}}:${{activeArea || "*"}}:${{n.path}}`;
+          const defPos = {{ x: x + boxPad, y: y + headerH + boxPad + rIdx * (FILE_H + rowGap) }};
+          positions.set(n.path, customPositions.get(customKey) || defPos);
+        }});
+        y += boxH + 24;
+      }}
+      maxW = Math.max(maxW, x + FILE_W + boxPad * 2 + padX);
+      maxH = Math.max(maxH, y + 20);
+    }}
+
+    return {{ positions, groupBoxes, boundsW: maxW, boundsH: maxH }};
+  }}
+
+  function connectPath(p1, p2) {{
+    const x1 = p1.x + FILE_W;
+    const y1 = p1.y + FILE_H / 2;
+    const x2 = p2.x;
+    const y2 = p2.y + FILE_H / 2;
+    if (Math.abs(p1.x - p2.x) < 1) {{
+      const loopX = p1.x + FILE_W + 34;
+      return `M ${{x1}} ${{y1}} C ${{loopX}} ${{y1}}, ${{loopX}} ${{y2}}, ${{p2.x + FILE_W}} ${{y2}}`;
+    }}
+    if (x2 < x1) {{
+      const dx = Math.max(32, (x1 - x2) * 0.35);
+      return `M ${{p1.x}} ${{y1}} C ${{p1.x - dx}} ${{y1}}, ${{p2.x + FILE_W + dx}} ${{y2}}, ${{p2.x + FILE_W}} ${{y2}}`;
+    }}
+    const dx = Math.max(28, (x2 - x1) * 0.45);
+    return `M ${{x1}} ${{y1}} C ${{x1 + dx}} ${{y1}}, ${{x2 - dx}} ${{y2}}, ${{x2}} ${{y2}}`;
+  }}
+
+  function renderFileGraph(autoFit) {{
+    groupsLayer.innerHTML = "";
+    edgesLayer.innerHTML = "";
+    nodesLayer.innerHTML = "";
+
+    const {{ nodes: visibleNodes, neighborSet, problemCount }} = buildFileNodes();
+
+    if (viewMode === "issues" && problemCount === 0) {{
+      setEmpty(true, "경고 파일 없음", `>${{data.max_lines}}줄 초과 파일과 순환 의존 파일이 없습니다.`);
+      return;
+    }}
+    if (visibleNodes.length === 0) {{
+      setEmpty(true, "일치하는 파일 없음", "검색어나 영역 필터를 확인하세요.");
+      return;
+    }}
+    setEmpty(false);
+
+    const layout = computeFileLayout(visibleNodes);
+    lastLayoutPositions = layout.positions;
+    lastLayoutSize = {{ w: FILE_W, h: FILE_H }};
+
+    for (const box of layout.groupBoxes) {{
+      const g = el("g");
+      g.appendChild(el("rect", {{
+        x: box.x, y: box.y, width: box.w, height: box.h, rx: 8,
+        fill: "#F3F4F6", stroke: C.border, "stroke-width": 1
+      }}));
+      const t = el("text", {{
+        x: box.x + 12, y: box.y + 18,
+        fill: C.muted, "font-family": MONO, "font-size": 11, "font-weight": 600
+      }});
+      t.textContent = `${{box.name}} (${{box.count}})`;
+      g.appendChild(t);
+      groupsLayer.appendChild(g);
+    }}
+
+    const visibleSet = new Set(visibleNodes.map(n => n.path));
+    const hasFocus = Boolean(selectedPath && visibleSet.has(selectedPath));
+    const imp = hasFocus ? computeImpact(selectedPath) : {{ outgoing: new Set(), impact1: new Set(), impact2: new Set() }};
     const relatedSet = new Set();
-    if (selectedPath && nodeMap.has(selectedPath)) {{
-      const sel = nodeMap.get(selectedPath);
-      relatedSet.add(sel.path);
-      sel.imports.forEach(p => relatedSet.add(p));
-      sel.imported_by.forEach(p => relatedSet.add(p));
+    if (hasFocus) {{
+      relatedSet.add(selectedPath);
+      imp.outgoing.forEach(p => relatedSet.add(p));
+      imp.impact1.forEach(p => relatedSet.add(p));
+      imp.impact2.forEach(p => relatedSet.add(p));
     }}
 
     for (const e of data.edges) {{
-      const isActive = selectedPath && (e.source === selectedPath || e.target === selectedPath);
-      const bothVisible = visibleSet.has(e.source) && visibleSet.has(e.target);
-      const stroke = isActive ? "#38bdf8" : (e.in_cycle ? "#f59e0b" : "#64748b");
-      const marker = isActive ? "url(#arrow-active)" : (e.in_cycle ? "url(#arrow-cycle)" : "url(#arrow)");
-      const path = el("path", {{
-        d: edgePath(e.source, e.target),
+      if (!visibleSet.has(e.source) || !visibleSet.has(e.target)) continue;
+      const p1 = layout.positions.get(e.source);
+      const p2 = layout.positions.get(e.target);
+      if (!p1 || !p2) continue;
+
+      let kind = "normal";
+      if (hasFocus) {{
+        if (e.source === selectedPath && imp.outgoing.has(e.target)) kind = "out";
+        else if (e.target === selectedPath && imp.impact1.has(e.source)) kind = "impact1";
+        else if (imp.impact2.has(e.source) && (imp.impact1.has(e.target) || imp.impact2.has(e.target))) kind = "impact2";
+      }}
+
+      const isFocusEdge = kind !== "normal";
+      const showCycleHint = viewMode === "issues" && e.in_cycle && !hasFocus;
+      if (!isFocusEdge && !showAllEdges && !showCycleHint) continue;
+
+      let stroke = C.edgeMuted;
+      let marker = "url(#arrow-muted)";
+      let sw = 1.0;
+      let opacity = showAllEdges ? 0.35 : 0.7;
+
+      if (kind === "out") {{ stroke = C.select; marker = "url(#arrow-out)"; sw = 1.8; opacity = 1; }}
+      else if (kind === "impact1") {{ stroke = C.impact1; marker = "url(#arrow-impact1)"; sw = 1.9; opacity = 1; }}
+      else if (kind === "impact2") {{ stroke = C.impact2; marker = "url(#arrow-impact2)"; sw = 1.5; opacity = 0.92; }}
+      else if (showCycleHint || (e.in_cycle && showAllEdges)) {{ stroke = C.cycle; marker = "url(#arrow-cycle)"; sw = 1.4; opacity = hasFocus ? 0.14 : 0.8; }}
+      else if (hasFocus) {{ opacity = 0.1; }}
+
+      edgesLayer.appendChild(el("path", {{
+        d: connectPath(p1, p2),
         fill: "none",
         stroke,
-        "stroke-width": e.in_cycle ? "1.8" : "1.2",
+        "stroke-width": sw,
+        "stroke-opacity": opacity,
         "marker-end": marker
-      }});
-      if (!bothVisible || (selectedPath && !isActive)) path.classList.add("edge-dim");
-      if (isActive) path.classList.add("edge-highlight");
-      edgesLayer.appendChild(path);
+      }}));
     }}
 
-    for (const n of data.nodes) {{
-      const pos = positions.get(n.path);
-      const g = el("g", {{ transform: `translate(${{pos.x}},${{pos.y}})` }});
-      const color = folderColor.get(n.folder) || "#38bdf8";
-      const isSelected = n.path === selectedPath;
-      const stroke = isSelected ? "#ffffff" : (n.oversized ? "#ef4444" : (n.in_cycle ? "#f59e0b" : color));
-      const rect = el("rect", {{
-        class: "node-rect",
-        width: NODE_W,
-        height: NODE_H,
-        rx: 8,
-        ry: 8,
-        fill: "#1e293b",
-        stroke,
-        "stroke-width": isSelected ? "2.6" : ((n.oversized || n.in_cycle) ? "2.0" : "1.3")
-      }});
-      g.appendChild(rect);
+    for (const n of visibleNodes) {{
+      const pos = layout.positions.get(n.path);
+      const g = el("g", {{ class: "clickable", transform: `translate(${{pos.x}},${{pos.y}})` }});
+      const isSelected = hasFocus && n.path === selectedPath;
+      const isOut = hasFocus && imp.outgoing.has(n.path);
+      const isImp1 = hasFocus && imp.impact1.has(n.path);
+      const isImp2 = hasFocus && imp.impact2.has(n.path);
+      const isNeighbor = neighborSet.has(n.path);
 
-      const bar = el("rect", {{
-        width: 5,
-        height: NODE_H,
-        rx: 4,
-        fill: color
-      }});
-      g.appendChild(bar);
+      let fill = C.surface;
+      let stroke = C.borderStrong;
+      let sw = 1;
+      if (isSelected) {{ fill = C.selectBg; stroke = C.select; sw = 2; }}
+      else if (isImp1) {{ fill = C.impact1Bg; stroke = C.impact1; sw = 1.6; }}
+      else if (isImp2) {{ fill = C.impact2Bg; stroke = C.impact2; sw = 1.5; }}
+      else if (isOut) {{ fill = C.selectBg; stroke = "#60A5FA"; sw = 1.5; }}
+      else if (n.oversized) {{ stroke = C.danger; sw = 1.4; }}
+      else if (n.in_cycle) {{ stroke = C.cycle; sw = 1.4; }}
+
+      g.appendChild(el("rect", {{
+        width: FILE_W, height: FILE_H, rx: 6, ry: 6,
+        fill, stroke, "stroke-width": sw
+      }}));
 
       const fileName = n.path.split("/").pop();
       const titleText = el("text", {{
-        x: 14,
-        y: 22,
-        fill: "#f1f5f9",
-        "font-size": 12,
-        "font-weight": 600
+        x: 11, y: 22, fill: C.text,
+        "font-family": MONO, "font-size": 11.5, "font-weight": 600
       }});
-      titleText.textContent = fileName.length > 22 ? fileName.slice(0, 21) + "…" : fileName;
+      titleText.textContent = truncate(fileName, (n.oversized || n.in_cycle || isNeighbor) ? 20 : 26);
       g.appendChild(titleText);
 
       const subText = el("text", {{
-        x: 14,
-        y: 40,
-        fill: "#94a3b8",
-        "font-size": 10.5
+        x: 11, y: 40, fill: C.muted,
+        "font-family": MONO, "font-size": 10.5
       }});
-      subText.textContent = `${{n.folder}} · ${{n.lines}}줄 · ${{n.symbols.length}}심볼`;
+      subText.textContent = `${{n.lines}}L · in:${{n.imported_by.length}} out:${{n.imports.length}}`;
       g.appendChild(subText);
 
-      if (n.oversized) {{
-        const badge = el("rect", {{
-          x: NODE_W - 58,
-          y: 6,
-          width: 52,
-          height: 16,
-          rx: 8,
-          fill: "#dc2626"
+      const addBadge = (label, fg, bg, bc, width) => {{
+        const bx = FILE_W - width - 8;
+        g.appendChild(el("rect", {{ x: bx, y: 8, width, height: 17, rx: 4, fill: bg, stroke: bc, "stroke-width": 1 }}));
+        const bt = el("text", {{
+          x: bx + width / 2, y: 20, "text-anchor": "middle",
+          fill: fg, "font-family": MONO, "font-size": 9.5, "font-weight": 600
         }});
-        const badgeText = el("text", {{
-          x: NODE_W - 32,
-          y: 17,
-          fill: "#fff",
-          "font-size": 9.5,
-          "font-weight": 700,
-          "text-anchor": "middle"
-        }});
-        badgeText.textContent = `>${{data.max_lines}}`;
-        g.appendChild(badge);
-        g.appendChild(badgeText);
-      }} else if (n.in_cycle) {{
-        const badge = el("rect", {{
-          x: NODE_W - 44,
-          y: 6,
-          width: 38,
-          height: 16,
-          rx: 8,
-          fill: "#d97706"
-        }});
-        const badgeText = el("text", {{
-          x: NODE_W - 25,
-          y: 17,
-          fill: "#fff",
-          "font-size": 9.5,
-          "font-weight": 700,
-          "text-anchor": "middle"
-        }});
-        badgeText.textContent = "순환";
-        g.appendChild(badge);
-        g.appendChild(badgeText);
+        bt.textContent = label;
+        g.appendChild(bt);
+      }};
+
+      if (n.oversized) addBadge(`>${{data.max_lines}}`, C.danger, C.dangerBg, "#FECACA", 38);
+      else if (n.in_cycle) addBadge("순환", C.cycle, C.cycleBg, "#FED7AA", 32);
+      else if (isNeighbor && !hasFocus) addBadge("이웃", C.muted, "#F1F3F6", C.border, 32);
+
+      if (hasFocus && !relatedSet.has(n.path)) {{
+        g.classList.add("dimmed");
       }}
 
       const titleTag = el("title");
       titleTag.textContent = n.path;
       g.appendChild(titleTag);
-
-      if (!visibleSet.has(n.path) || (selectedPath && !relatedSet.has(n.path))) {{
-        g.classList.add("node-dim");
-      }}
 
       let moved = false;
       g.addEventListener("pointerdown", (ev) => {{
@@ -1107,20 +1911,27 @@ def render_html(data: dict[str, Any]) -> str:
         moved = false;
         const startX = ev.clientX;
         const startY = ev.clientY;
-        const origin = positions.get(n.path);
-        const origX = origin.x;
-        const origY = origin.y;
+        const origX = pos.x;
+        const origY = pos.y;
+        const customKey = `${{viewMode}}:${{activeArea || "*"}}:${{n.path}}`;
         const onMove = (me) => {{
           const dx = (me.clientX - startX) / scale;
           const dy = (me.clientY - startY) / scale;
           if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
-          positions.set(n.path, {{ x: origX + dx, y: origY + dy }});
-          render();
+          if (moved) {{
+            customPositions.set(customKey, {{ x: origX + dx, y: origY + dy }});
+            renderFileGraph(false);
+          }}
         }};
         const onUp = () => {{
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
-          if (!moved) selectNode(n.path);
+          if (!moved) {{
+            selectedPath = n.path;
+            renderHotspots();
+            renderInspector();
+            renderFileGraph(false);
+          }}
         }};
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", onUp);
@@ -1128,64 +1939,79 @@ def render_html(data: dict[str, Any]) -> str:
 
       nodesLayer.appendChild(g);
     }}
+
+    if (autoFit) fitViewport(layout.boundsW, layout.boundsH);
   }}
 
-  function selectNode(path) {{
+  function focusFile(path) {{
+    if (!path || !nodeMap.has(path)) return;
     selectedPath = path;
-    const n = nodeMap.get(path);
-    if (!n) return;
-
-    const badges = [
-      `<span class="pill">${{escapeHtml(n.language)}}</span>`,
-      `<span class="pill">${{n.lines}}줄</span>`,
-    ];
-    if (n.oversized) badges.push(`<span class="pill danger">>${{data.max_lines}}줄 초과</span>`);
-    if (n.in_cycle) badges.push(`<span class="pill warn">순환 의존</span>`);
-
-    const symsHtml = n.symbols.length
-      ? n.symbols.map(sym => `<span class="sym">${{escapeHtml(sym)}}</span>`).join("")
-      : `<span class="empty-hint">추출된 심볼 없음</span>`;
-
-    const importsHtml = n.imports.length
-      ? n.imports.map(p => `<li><a class="node-link" data-jump="${{escapeHtml(p)}}">${{escapeHtml(p)}}</a></li>`).join("")
-      : `<li class="empty-hint">없음</li>`;
-
-    const callersHtml = n.imported_by.length
-      ? n.imported_by.map(p => `<li><a class="node-link" data-jump="${{escapeHtml(p)}}">${{escapeHtml(p)}}</a></li>`).join("")
-      : `<li class="empty-hint">없음</li>`;
-
-    inspector.innerHTML =
-      `<h2>${{escapeHtml(n.path)}}</h2>` +
-      `<div class="meta-row">${{badges.join("")}}</div>` +
-      `<div class="section"><h3>심볼 (${{n.symbols.length}})</h3><div class="sym-list">${{symsHtml}}</div></div>` +
-      `<div class="section"><h3>이 파일이 부르는 파일 (${{n.imports.length}})</h3><ul class="link-list">${{importsHtml}}</ul></div>` +
-      `<div class="section"><h3>이 파일을 부르는 파일 (${{n.imported_by.length}})</h3><ul class="link-list">${{callersHtml}}</ul></div>`;
-
-    inspector.querySelectorAll("a[data-jump]").forEach(a => {{
-      a.addEventListener("click", () => selectNode(a.getAttribute("data-jump")));
-    }});
-    render();
+    if (viewMode === "areas") {{
+      viewMode = "files";
+      activeArea = null;
+    }} else if (viewMode === "files" && activeArea && areaData.nodeArea.get(path) !== activeArea) {{
+      activeArea = null;
+    }} else if (viewMode === "issues") {{
+      const n = nodeMap.get(path);
+      if (!n.oversized && !n.in_cycle) {{
+        viewMode = "files";
+        activeArea = null;
+      }}
+    }}
+    renderAll(false);
+    centerOn(path);
   }}
 
-  document.getElementById("search").addEventListener("input", (ev) => {{
-    searchQuery = ev.target.value.trim();
-    render();
+  function renderAll(autoFit) {{
+    renderControls();
+    renderHotspots();
+    renderInspector();
+    if (viewMode === "areas") renderAreaSummary(autoFit);
+    else renderFileGraph(autoFit);
+  }}
+
+  document.querySelectorAll("button[data-mode]").forEach(btn => {{
+    btn.addEventListener("click", () => {{
+      const next = btn.getAttribute("data-mode");
+      viewMode = next;
+      if (next === "areas") activeArea = null;
+      renderAll(true);
+    }});
   }});
 
-  document.querySelectorAll("button[data-filter]").forEach(btn => {{
-    btn.addEventListener("click", () => {{
-      document.querySelectorAll("button[data-filter]").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      activeFilter = btn.getAttribute("data-filter");
-      render();
-    }});
+  document.getElementById("bc-back").addEventListener("click", () => {{
+    activeArea = null;
+    viewMode = "areas";
+    renderAll(true);
+  }});
+
+  document.getElementById("bc-all").addEventListener("click", () => {{
+    activeArea = null;
+    viewMode = "files";
+    renderAll(true);
+  }});
+
+  searchInput.addEventListener("input", (ev) => {{
+    searchQuery = ev.target.value.trim();
+    renderAll(false);
+  }});
+
+  toggleNeighbors.addEventListener("change", (ev) => {{
+    showNeighbors = Boolean(ev.target.checked);
+    renderFileGraph(true);
+  }});
+
+  toggleAllEdges.addEventListener("change", (ev) => {{
+    showAllEdges = Boolean(ev.target.checked);
+    renderFileGraph(false);
   }});
 
   document.getElementById("reset-view").addEventListener("click", () => {{
-    viewX = 0; viewY = 0; scale = 1; selectedPath = null;
-    inspector.innerHTML = `<div class="empty-hint">노드를 클릭하면 줄 수, 심볼, 호출/피호출 관계를 표시합니다.</div>`;
-    applyTransform();
-    render();
+    selectedPath = null;
+    searchQuery = "";
+    searchInput.value = "";
+    customPositions.clear();
+    renderAll(true);
   }});
 
   canvasWrap.addEventListener("pointerdown", (ev) => {{
@@ -1214,8 +2040,8 @@ def render_html(data: dict[str, Any]) -> str:
     applyTransform();
   }}, {{ passive: false }});
 
-  applyTransform();
-  render();
+  window.addEventListener("resize", () => renderAll(true));
+  renderAll(true);
 }})();
 </script>
 </body>

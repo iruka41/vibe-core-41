@@ -2,6 +2,39 @@
 
 `vibe-core-41` 중앙 하네스의 최소 검증용 뼈대입니다. 외부 패키지 없이 Python 표준 라이브러리만으로 Windows(`python`)와 macOS/Linux(`python3`)에서 동작합니다.
 
+## 다른 프로젝트에 최초 도입하기 (에이전트용)
+
+아직 `vibe-core`가 없는 프로젝트(로컬 또는 클라우드)에서 사용자가 `https://github.com/iruka41/vibe-core-41` 주소를 주며 "도입해 줘"라고 요청하면 아래 3단계 표준 절차를 순서대로 실행합니다.
+
+1. **임시 클론 및 매니페스트 준비**: 임시 폴더에 저장소를 얕게 클론합니다.
+   ```bash
+   git clone --depth 1 https://github.com/iruka41/vibe-core-41.git <임시폴더>
+   ```
+   대상 프로젝트에 `.vibe-core/manifest.json`이 없으면 아래 최소 내용으로 생성합니다(`hook_mode: "copy"`, `source_repo` 포함).
+   ```json
+   {
+     "schema_version": 1,
+     "project_name": "<프로젝트명>",
+     "harness_dir": ".harness",
+     "hook_mode": "copy",
+     "source_repo": "https://github.com/iruka41/vibe-core-41.git",
+     "rules": { "core": ["*"], "project": [".vibe-core/rules/*.md"] },
+     "skills": { "core": ["*"] },
+     "hooks": { "enabled": true }
+   }
+   ```
+2. **동기화 적용**: 임시 폴더의 `adapters/sync.py`를 대상 프로젝트에 실행합니다(Windows: `python`, macOS/Linux: `python3`).
+   ```bash
+   python <임시폴더>/adapters/sync.py --target . --hook-mode copy --apply
+   ```
+3. **임시 폴더 삭제 및 검증**: 임시 폴더를 삭제한 뒤, 프로젝트 내부에 복사된 갱신 도구로 메타데이터 기록 및 `--check` 통과를 확인합니다.
+   ```bash
+   python .agents/tools/vibe_core_update.py --project . --apply
+   python .agents/tools/vibe_core_update.py --project . --check
+   ```
+
+> 비공개 저장소 접근 안내: `git clone` 또는 `vibe_core_update.py`가 인증 오류로 실패하면 로컬 환경은 Git 인증(자격 증명 관리자/SSH/토큰)을 확인하고, 클라우드 환경은 `iruka41/vibe-core-41` 읽기 권한을 먼저 연결해야 합니다.
+
 ## 디렉터리 구조
 
 ```text
@@ -17,20 +50,24 @@ vibe-core-41/
 │   │   │   └── SKILL.md            # 코드 지도·시각화·역의존 영향 분석 안내 스킬
 │   │   ├── design-lint/
 │   │   │   └── SKILL.md            # UI 작성·수정 후 design_lint.py 점검 안내 스킬
-│   │   └── vibe-core-ping/
-│   │       └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
+│   │   ├── vibe-core-ping/
+│   │   │   └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
+│   │   └── vibe-core-update/
+│   │       └── SKILL.md            # 원격 하네스 갱신(--dry-run/--apply/--check) 안내 스킬
 │   ├── hooks/
 │   │   └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
 │   └── tools/
 │       ├── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
-│       └── design_lint.py          # 표준 라이브러리 안티-AI-슬롭 정적 점검 CLI
+│       ├── design_lint.py          # 표준 라이브러리 안티-AI-슬롭 정적 점검 CLI
+│       └── vibe_core_update.py     # 원격 Git Pull 기반 하네스 갱신 CLI
 ├── adapters/
 │   └── sync.py                     # 규칙·스킬·훅·도구 동기화 CLI (--dry-run / --apply / --check)
 └── tests/
     ├── test_code_map.py            # unittest: 파싱·초과 줄·순환 의존·역추적·HTML/MD 생성 검증
     ├── test_design_lint.py         # unittest: 11개 규칙 탐지·오탐 방지·baseline·--changed 검증
     ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
-    └── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
+    ├── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
+    └── test_vibe_core_update.py    # unittest: 원격 갱신·태그/커밋·메타데이터 보존·에러 처리 검증
 ```
 
 ## 대상 프로젝트 설정 예시
@@ -58,7 +95,7 @@ vibe-core-41/
 
 - `hook_mode`:
   - `"relative"`(기본): `.agents/` 기준으로 `../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `core/tools/*.py`(`.agents/tools/code_map.py`, `.agents/tools/design_lint.py`)를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_update.py`)를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
 
 ### `.vibe-core/policy.json` (선택)
 

@@ -92,6 +92,9 @@ class SyncAdapterTests(unittest.TestCase):
             design_lint_skill = project / ".agents" / "skills" / "design-lint" / "SKILL.md"
             self.assertTrue(design_lint_skill.is_file())
             self.assertIn("name: design-lint", design_lint_skill.read_text(encoding="utf-8"))
+            update_skill = project / ".agents" / "skills" / "vibe-core-update" / "SKILL.md"
+            self.assertTrue(update_skill.is_file())
+            self.assertIn("name: vibe-core-update", update_skill.read_text(encoding="utf-8"))
 
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
@@ -101,6 +104,7 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn(".agents/skills/vibe-core-ping/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/code-map/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/design-lint/SKILL.md", managed["files"])
+            self.assertIn(".agents/skills/vibe-core-update/SKILL.md", managed["files"])
 
             proc_check_ok = _run_sync("--project", str(project), "--check")
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
@@ -198,15 +202,18 @@ class SyncAdapterTests(unittest.TestCase):
             copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
             copied_tool = project / ".agents" / "tools" / "code_map.py"
             copied_lint = project / ".agents" / "tools" / "design_lint.py"
+            copied_update = project / ".agents" / "tools" / "vibe_core_update.py"
             self.assertTrue(copied_hook.is_file())
             self.assertTrue(copied_tool.is_file())
             self.assertTrue(copied_lint.is_file())
+            self.assertTrue(copied_update.is_file())
 
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
             )
             self.assertIn(".agents/tools/code_map.py", managed["files"])
             self.assertIn(".agents/tools/design_lint.py", managed["files"])
+            self.assertIn(".agents/tools/vibe_core_update.py", managed["files"])
 
             tool_proc = subprocess.run(
                 [sys.executable, "-S", str(copied_tool), "--project", str(project)],
@@ -250,7 +257,28 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertFalse((project / ".agents" / "hooks").exists())
             self.assertFalse(copied_tool.exists())
             self.assertFalse(copied_lint.exists())
+            self.assertFalse(copied_update.exists())
             self.assertFalse((project / ".agents" / "tools").exists())
+
+    def test_sync_preserves_manifest_update_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            metadata = {
+                "source_repo": "https://github.com/iruka41/vibe-core-41.git",
+                "source_ref": "main",
+                "source_commit": "0123456789abcdef0123456789abcdef01234567",
+                "vibe_core_version": "0.1.0-alpha",
+                "updated_at_utc": "2026-12-21T00:00:00Z",
+            }
+            _make_manifest(project, metadata)
+            manifest_path = project / ".vibe-core" / "manifest.json"
+            before = manifest_path.read_text(encoding="utf-8")
+
+            proc_apply = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(proc_apply.returncode, 0, msg=proc_apply.stderr.decode("utf-8"))
+            proc_check = _run_sync("--project", str(project), "--check")
+            self.assertEqual(proc_check.returncode, 0, msg=proc_check.stdout.decode("utf-8"))
+            self.assertEqual(manifest_path.read_text(encoding="utf-8"), before)
 
     def test_tools_ownership_protection_in_copy_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

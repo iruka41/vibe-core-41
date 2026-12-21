@@ -29,11 +29,13 @@ HOOK_MATCHER = (
     "multi_replace_file_content|run_command"
 )
 HOOK_TIMEOUT = 10
+CURSOR_PRE_TOOL_MATCHER = "Write|Edit|StrReplace|Delete"
 
 MANAGED_MANIFEST_REL = ".vibe-core-41/.managed-files.json"
 MANIFEST_REL = ".vibe-core-41/manifest.json"
 AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
+CURSOR_HOOKS_JSON_REL = ".cursor/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
 COPIED_WRAPPER_REL = ".agents/hooks/run-hook.cmd"
 
@@ -339,6 +341,100 @@ def _build_hooks_json(
     return _normalize_lf(rendered).encode("utf-8")
 
 
+def _is_vibe_core_41_cursor_hook(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    cmd = entry.get("command")
+    return isinstance(cmd, str) and "guard_engine.py" in cmd and "--harness grok-build" in cmd
+
+
+def _merge_cursor_hook_list(
+    existing_entries: list[Any], managed_entry: dict[str, Any] | None
+) -> list[Any]:
+    merged: list[Any] = []
+    inserted = False
+    for entry in existing_entries:
+        if _is_vibe_core_41_cursor_hook(entry):
+            if managed_entry is not None and not inserted:
+                merged.append(managed_entry)
+                inserted = True
+            continue
+        merged.append(entry)
+    if managed_entry is not None and not inserted:
+        merged.append(managed_entry)
+    return merged
+
+
+def _build_cursor_hooks_json(
+    existing_cursor_hooks_path: Path,
+    *,
+    hook_mode: str,
+    harness_dir: str,
+    hooks_enabled: bool,
+) -> bytes:
+    existing_data: dict[str, Any] = {}
+    if existing_cursor_hooks_path.is_file():
+        try:
+            loaded = json.loads(existing_cursor_hooks_path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SyncError(f"Failed to parse existing {existing_cursor_hooks_path}: {exc}") from exc
+        if not isinstance(loaded, dict):
+            raise SyncError(f"Existing {existing_cursor_hooks_path} must be a JSON object.")
+        existing_data = loaded
+
+    existing_hooks = existing_data.get("hooks", {})
+    if not isinstance(existing_hooks, dict):
+        raise SyncError(
+            f"Existing {existing_cursor_hooks_path} field 'hooks' must be a JSON object."
+        )
+    hooks_map: dict[str, Any] = dict(existing_hooks)
+
+    for event_key in ("beforeShellExecution", "preToolUse"):
+        raw_list = hooks_map.get(event_key, [])
+        if not isinstance(raw_list, list):
+            raise SyncError(
+                f"Existing {existing_cursor_hooks_path} field 'hooks.{event_key}' must be a JSON list."
+            )
+
+    if hooks_enabled:
+        if hook_mode == "copy":
+            prefix = "./.agents/hooks/run-hook.cmd ./.agents/hooks/guard_engine.py"
+        else:
+            prefix = (
+                f"{harness_dir}/core/hooks/run-hook.cmd "
+                f"{harness_dir}/core/hooks/guard_engine.py"
+            )
+        shell_entry: dict[str, Any] | None = {
+            "command": f"{prefix} --harness grok-build --event before_shell_execution",
+            "timeout": HOOK_TIMEOUT,
+        }
+        pre_tool_entry: dict[str, Any] | None = {
+            "matcher": CURSOR_PRE_TOOL_MATCHER,
+            "command": f"{prefix} --harness grok-build --event pre_tool_use",
+            "timeout": HOOK_TIMEOUT,
+        }
+    else:
+        shell_entry = None
+        pre_tool_entry = None
+
+    hooks_map["beforeShellExecution"] = _merge_cursor_hook_list(
+        hooks_map.get("beforeShellExecution", []), shell_entry
+    )
+    hooks_map["preToolUse"] = _merge_cursor_hook_list(
+        hooks_map.get("preToolUse", []), pre_tool_entry
+    )
+
+    if "version" not in existing_data:
+        result: dict[str, Any] = {"version": 1}
+        result.update(existing_data)
+    else:
+        result = dict(existing_data)
+    result["hooks"] = hooks_map
+
+    rendered = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    return _normalize_lf(rendered).encode("utf-8")
+
+
 def _collect_core_tools(harness_root: Path) -> dict[str, bytes]:
     tools_dir = harness_root / "core" / "tools"
     if not tools_dir.is_dir():
@@ -441,6 +537,13 @@ def _compute_plan(
         hooks_enabled=hooks_enabled,
     )
 
+    desired[CURSOR_HOOKS_JSON_REL] = _build_cursor_hooks_json(
+        project_root / CURSOR_HOOKS_JSON_REL,
+        hook_mode=hook_mode,
+        harness_dir=manifest["harness_dir"],
+        hooks_enabled=hooks_enabled,
+    )
+
     if hook_mode == "copy" and hooks_enabled:
         guard_src = harness_root / "core" / "hooks" / "guard_engine.py"
         if not guard_src.is_file():
@@ -481,7 +584,7 @@ def _compute_plan(
     stale_deletes = sorted(
         rel
         for rel in previous_managed
-        if rel not in desired and rel not in (AGENTS_REL, HOOKS_JSON_REL)
+        if rel not in desired and rel not in (AGENTS_REL, HOOKS_JSON_REL, CURSOR_HOOKS_JSON_REL)
     )
     for rel_path in stale_deletes:
         if (project_root / rel_path).exists():

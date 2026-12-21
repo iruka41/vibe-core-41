@@ -1,15 +1,18 @@
-"""PreToolUse guard hook for vibe-core-41 (Antigravity native & Agent Plugins 1.1).
+"""PreToolUse / beforeShellExecution guard hook for vibe-core-41.
 
-Reads JSON from stdin, detects `portable` (`hook_event_name`) vs `native`, merges
-built-in file/Git/shell safety rules with optional `.vibe-core-41/policy.json`,
-and emits protocol-specific stdout. Always exits 0; malformed stdin fails open.
+Supports Antigravity native, Agent Plugins 1.1 portable, and Grok Build
+(`.cursor/hooks.json`) protocols. Merges built-in file/Git/shell safety rules
+with optional `.vibe-core-41/policy.json`, and emits protocol-specific stdout.
+Always exits 0; malformed stdin fails open.
 """
 
 from __future__ import annotations
 
+import argparse
 import base64
 import fnmatch
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
@@ -19,15 +22,37 @@ import sys
 from typing import Any
 
 FILE_WRITE_TOOLS = frozenset(
-    {"write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"}
+    {
+        "write_file",
+        "edit_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write",
+        "edit",
+        "strreplace",
+        "delete",
+    }
 )
-COMMAND_TOOLS = frozenset({"run_command"})
+COMMAND_TOOLS = frozenset({"run_command", "shell", "bash"})
 AGENT_DIR_NAMES = frozenset({".agents", ".agent", "_agents", "_agent"})
 BUILTIN_PROTECTED_PATHS = (".vibe-core-41-protected.txt",)
-PATH_ARG_KEYS = ("Path", "path", "TargetFile", "targetFile", "filePath", "file_path", "AbsolutePath", "absolutePath")
+PATH_ARG_KEYS = (
+    "Path",
+    "path",
+    "TargetFile",
+    "targetFile",
+    "target_file",
+    "filePath",
+    "file_path",
+    "AbsolutePath",
+    "absolutePath",
+)
 COMMAND_ARG_KEYS = ("CommandLine", "commandLine", "command", "cmd")
 PROFILE_PATH_KEYS = ("path", "from", "to")
 PORTABLE_CONFIRM_PREFIX = "[Portable mode: confirmation required] "
+GROK_PRE_TOOL_CONFIRM_PREFIX = "[Grok Build preToolUse: confirmation required] "
+GROK_EVENT_NAMES = frozenset({"beforeShellExecution", "preToolUse"})
 
 _ALLOW: dict[str, str] = {"decision": "allow", "reason": "No guard rule matched."}
 DECISION_RANK = {"allow": 0, "ask": 1, "force_ask": 2, "deny": 3}
@@ -86,6 +111,33 @@ def detect_protocol(payload: dict[str, Any]) -> str:
     return "portable" if "hook_event_name" in payload else "native"
 
 
+def resolve_protocol(payload: dict[str, Any], harness_arg: str = "auto") -> str:
+    """Resolve effective output protocol from CLI `--harness` and payload."""
+    if harness_arg == "grok-build":
+        return "grok-build"
+    if harness_arg == "antigravity":
+        return detect_protocol(payload)
+    if payload.get("hook_event_name") in GROK_EVENT_NAMES:
+        return "grok-build"
+    return detect_protocol(payload)
+
+
+def resolve_event(payload: dict[str, Any], event_arg: str = "auto") -> str:
+    """Resolve effective hook event (`pre_tool_use` vs `before_shell_execution`)."""
+    if event_arg in ("pre_tool_use", "before_shell_execution"):
+        return event_arg
+    hook_event = payload.get("hook_event_name")
+    if hook_event in ("beforeShellExecution", "before_shell_execution"):
+        return "before_shell_execution"
+    if hook_event in ("preToolUse", "pre_tool_use"):
+        return "pre_tool_use"
+    if not isinstance(payload.get("tool_profile"), dict) and not _extract_tool_call(payload)[0]:
+        raw_cmd = payload.get("command")
+        if isinstance(raw_cmd, str) and raw_cmd.strip():
+            return "before_shell_execution"
+    return "pre_tool_use"
+
+
 def _emit_line(text: str) -> None:
     sys.stdout.buffer.write(text.encode("utf-8"))
     sys.stdout.buffer.flush()
@@ -95,9 +147,18 @@ def _emit(decision: str, reason: str) -> None:
     _emit_line(json.dumps({"decision": decision, "reason": reason}, ensure_ascii=False) + "\n")
 
 
-def format_output(result: dict[str, str], protocol: str) -> str | None:
+def format_output(result: dict[str, str], protocol: str, *, event: str = "auto") -> str | None:
     """Serialize an evaluation decision according to the detected protocol."""
     decision, reason = result["decision"], result["reason"]
+    if protocol == "grok-build":
+        if decision == "deny":
+            return json.dumps({"permission": "deny", "user_message": reason, "agent_message": reason}, ensure_ascii=False) + "\n"
+        if decision in ("force_ask", "ask"):
+            if event == "before_shell_execution":
+                return json.dumps({"permission": "ask", "user_message": reason, "agent_message": reason}, ensure_ascii=False) + "\n"
+            msg = f"{GROK_PRE_TOOL_CONFIRM_PREFIX}{reason}"
+            return json.dumps({"permission": "deny", "user_message": msg, "agent_message": msg}, ensure_ascii=False) + "\n"
+        return json.dumps({"permission": "allow"}, ensure_ascii=False) + "\n"
     if protocol == "portable":
         if decision == "deny":
             return json.dumps({"decision": "deny", "reason": reason}, ensure_ascii=False) + "\n"
@@ -131,8 +192,12 @@ def _extract_tool_call(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return (raw_name.strip().lower() if isinstance(raw_name, str) else ""), (raw_args if isinstance(raw_args, dict) else {})
 
 
-def _extract_inspection_targets(payload: dict[str, Any]) -> tuple[list[str], str]:
-    """Extract target file paths and command line from tool_profile or native fallback."""
+def _extract_inspection_targets(payload: dict[str, Any], event: str = "auto") -> tuple[list[str], str]:
+    """Extract target file paths and command line from event, tool_profile, or fallback."""
+    if event == "before_shell_execution":
+        raw_cmd = payload.get("command")
+        return [], (raw_cmd.strip() if isinstance(raw_cmd, str) else "")
+
     tool_profile = payload.get("tool_profile")
     if isinstance(tool_profile, dict) and isinstance(tool_profile.get("name"), str) and tool_profile["name"].strip():
         profile_name = tool_profile["name"].strip().lower()
@@ -153,6 +218,10 @@ def _extract_inspection_targets(payload: dict[str, Any]) -> tuple[list[str], str
         return [], ""
 
     tool_name, tool_args = _extract_tool_call(payload)
+    if not tool_name:
+        raw_cmd = payload.get("command")
+        if isinstance(raw_cmd, str) and raw_cmd.strip():
+            return [], raw_cmd.strip()
     paths = []
     if tool_name in FILE_WRITE_TOOLS:
         target = _first_non_empty_str(tool_args, PATH_ARG_KEYS)
@@ -167,19 +236,20 @@ def _find_policy_ancestor(start: Path) -> Path | None:
 
 
 def resolve_project_root(payload: dict[str, Any]) -> Path:
-    """Resolve the project root directory from hook payload or process cwd."""
-    ws = payload.get("workspacePaths") if isinstance(payload.get("workspacePaths"), list) else payload.get("workspace_paths")
-    if isinstance(ws, list):
-        existing: list[Path] = []
-        for entry in ws:
-            if isinstance(entry, str) and entry.strip():
-                p = Path(entry)
-                if p.is_dir():
-                    if (p / ".vibe-core-41" / "policy.json").is_file():
-                        return p
-                    existing.append(p)
-        if existing:
-            return existing[0]
+    """Resolve the project root directory from hook payload, env, or process cwd."""
+    for key in ("workspacePaths", "workspace_paths", "workspace_roots"):
+        ws = payload.get(key)
+        if isinstance(ws, list):
+            existing: list[Path] = []
+            for entry in ws:
+                if isinstance(entry, str) and entry.strip():
+                    p = Path(entry)
+                    if p.is_dir():
+                        if (p / ".vibe-core-41" / "policy.json").is_file():
+                            return p
+                        existing.append(p)
+            if existing:
+                return existing[0]
     raw_cwd = payload.get("cwd")
     if isinstance(raw_cwd, str) and raw_cwd.strip() and Path(raw_cwd).is_dir():
         cwd_path = Path(raw_cwd)
@@ -187,6 +257,10 @@ def resolve_project_root(payload: dict[str, Any]) -> Path:
     proc_cwd = Path.cwd()
     if proc_cwd.name in AGENT_DIR_NAMES and (proc_cwd.parent / ".vibe-core-41").is_dir():
         return proc_cwd.parent
+    env_project_dir = os.environ.get("CURSOR_PROJECT_DIR", "").strip()
+    if env_project_dir and Path(env_project_dir).is_dir():
+        env_path = Path(env_project_dir)
+        return _find_policy_ancestor(env_path) or env_path
     return _find_policy_ancestor(proc_cwd) or proc_cwd
 
 
@@ -718,11 +792,16 @@ class _GitGuardEvaluator:
         return _ALLOW
 
 
-def evaluate_tool_call(payload: dict[str, Any], project_root: Path | None = None) -> dict[str, str]:
-    """Evaluate a PreToolUse payload against built-in and project policy rules."""
+def evaluate_tool_call(
+    payload: dict[str, Any],
+    project_root: Path | None = None,
+    *,
+    event: str = "auto",
+) -> dict[str, str]:
+    """Evaluate a hook payload against built-in and project policy rules."""
     resolved_root = project_root if project_root is not None else resolve_project_root(payload)
     policy = load_policy(resolved_root)
-    target_paths, command_line = _extract_inspection_targets(payload)
+    target_paths, command_line = _extract_inspection_targets(payload, event=event)
 
     for target_path in target_paths:
         for pattern in BUILTIN_PROTECTED_PATHS:
@@ -743,8 +822,29 @@ def evaluate_tool_call(payload: dict[str, Any], project_root: Path | None = None
     return best
 
 
-def main() -> int:
-    protocol, raw_text = "native", ""
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Evaluate vibe-core-41 hook safety rules against stdin JSON."
+    )
+    parser.add_argument(
+        "--harness",
+        choices=("auto", "antigravity", "grok-build"),
+        default="auto",
+        help="Target harness output protocol (default: auto).",
+    )
+    parser.add_argument(
+        "--event",
+        choices=("auto", "pre_tool_use", "before_shell_execution"),
+        default="auto",
+        help="Hook event type for parsing and confirmation handling (default: auto).",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    protocol = "grok-build" if args.harness == "grok-build" else "native"
+    raw_text = ""
     try:
         raw_text = sys.stdin.buffer.read().decode("utf-8-sig")
         if not raw_text.strip():
@@ -752,15 +852,21 @@ def main() -> int:
         payload = json.loads(raw_text)
         if not isinstance(payload, dict):
             raise ValueError("stdin JSON payload must be an object")
-        protocol = detect_protocol(payload)
-        output = format_output(evaluate_tool_call(payload), protocol)
+        protocol = resolve_protocol(payload, args.harness)
+        event = resolve_event(payload, args.event)
+        output = format_output(evaluate_tool_call(payload, event=event), protocol, event=event)
         if output is not None:
             _emit_line(output)
-    except Exception as exc:  # Fail-open by contract for workspace PreToolUse hooks.
-        if protocol == "native" and '"hook_event_name"' in raw_text:
-            protocol = "portable"
+    except Exception as exc:  # Fail-open by contract for workspace hooks.
+        if protocol == "native" and args.harness == "auto":
+            if '"beforeShellExecution"' in raw_text or '"preToolUse"' in raw_text:
+                protocol = "grok-build"
+            elif '"hook_event_name"' in raw_text:
+                protocol = "portable"
         _warn(f"Invalid input or unexpected error ({exc}); failing open.")
-        if protocol == "native":
+        if protocol == "grok-build":
+            _emit_line(json.dumps({"permission": "allow"}, ensure_ascii=False) + "\n")
+        elif protocol == "native":
             _emit("allow", f"guard_engine fail-open: {exc}")
     return 0
 

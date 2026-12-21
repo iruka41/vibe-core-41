@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2026-12-22
+
+- `core/hooks/guard_engine.py`에 그록 빌드(`.cursor/hooks.json`) 어댑터 추가: `--harness`/`--event` CLI 옵션, `write`/`edit`/`strreplace`/`delete` 및 `shell`/`bash` 도구명 인식 확장, `workspace_roots`/`CURSOR_PROJECT_DIR`/최상위 `command` 파싱 보강, `permission` 출력 직렬화(`preToolUse` 확인 필요 시 `deny` 전환, `beforeShellExecution`은 `ask`, 예외 시 `allow` fail-open)
+- `adapters/sync.py`에 `.cursor/hooks.json` 생성·병합 추가: Windows PowerShell/POSIX `sh` 공용 무따옴표 `command` 생성, 기존 사용자 훅 및 타 이벤트 보존, `hooks.enabled: false` 시 관리 항목만 제거, `stale_deletes` 제외 및 `.vibe-core-41/.managed-files.json` 추적
+- `tests/test_guard_engine.py` 및 `tests/test_sync.py`에 그록 빌드 훅 판정, 크로스플랫폼 `run-hook.cmd` 래퍼 실행, `.cursor/hooks.json` 병합·제거·0 drift 테스트 추가
+
 ## [0.3.0] - 2026-12-22
 
 - 초경량 OS 중립 핵심 규칙 `core/rules/05-global-principles.md` 추가(`00-canary.md`와 `10-anti-ai-slop.md` 사이 자동 병합)

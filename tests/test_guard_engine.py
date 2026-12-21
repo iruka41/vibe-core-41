@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -31,13 +32,16 @@ class GuardEngineTests(unittest.TestCase):
         raw_input: str,
         *,
         cwd: Path | None = None,
+        extra_args: tuple[str, ...] = (),
+        env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(
-            [sys.executable, "-S", str(GUARD_ENGINE)],
+            [sys.executable, "-S", str(GUARD_ENGINE), *extra_args],
             input=raw_input.encode("utf-8"),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             cwd=str(cwd) if cwd is not None else None,
+            env=env,
             check=False,
         )
 
@@ -742,6 +746,144 @@ class GuardEngineTests(unittest.TestCase):
                         out["reason"].startswith("[Portable mode: confirmation required] "),
                         msg=out["reason"],
                     )
+
+    def _parse_grok_output(self, proc: subprocess.CompletedProcess[bytes]) -> dict[str, str]:
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
+        stdout_text = proc.stdout.decode("utf-8")
+        lines = stdout_text.splitlines()
+        self.assertEqual(len(lines), 1, msg=f"Expected 1-line stdout, got: {stdout_text!r}")
+        data = json.loads(lines[0])
+        self.assertIn("permission", data)
+        return data
+
+    def test_grok_build_before_shell_execution_decisions(self) -> None:
+        args = ("--harness", "grok-build", "--event", "before_shell_execution")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            main_repo = base / "repo_main"
+            feat_repo = base / "repo_feat"
+            self._init_git_repo(main_repo, branch="main")
+            self._init_git_repo(feat_repo, branch="feat/grok")
+
+            proc_push = self._run_cli(
+                json.dumps({"command": "git push", "workspace_roots": [str(main_repo)]}),
+                extra_args=args,
+            )
+            out_push = self._parse_grok_output(proc_push)
+            self.assertEqual(out_push["permission"], "deny")
+            self.assertEqual(out_push["user_message"], out_push["agent_message"])
+
+            proc_main_commit = self._run_cli(
+                json.dumps({"command": 'git commit -m "wip"', "workspace_roots": [str(main_repo)]}),
+                extra_args=args,
+            )
+            out_main_commit = self._parse_grok_output(proc_main_commit)
+            self.assertEqual(out_main_commit["permission"], "deny")
+            self.assertEqual(out_main_commit["user_message"], out_main_commit["agent_message"])
+
+            proc_feat_commit = self._run_cli(
+                json.dumps({"command": 'git commit -m "feat"', "workspace_roots": [str(feat_repo)]}),
+                extra_args=args,
+            )
+            out_feat_commit = self._parse_grok_output(proc_feat_commit)
+            self.assertEqual(out_feat_commit["permission"], "ask")
+            self.assertEqual(out_feat_commit["user_message"], out_feat_commit["agent_message"])
+
+            proc_echo = self._run_cli(
+                json.dumps({"command": 'echo "git push"', "workspace_roots": [str(main_repo)]}),
+                extra_args=args,
+            )
+            out_echo = self._parse_grok_output(proc_echo)
+            self.assertEqual(out_echo, {"permission": "allow"})
+
+            proc_bad = self._run_cli("{broken-json", extra_args=args)
+            out_bad = self._parse_grok_output(proc_bad)
+            self.assertEqual(out_bad, {"permission": "allow"})
+            self.assertTrue(proc_bad.stderr.decode("utf-8", errors="replace").strip())
+
+            env = dict(os.environ)
+            env["CURSOR_PROJECT_DIR"] = str(main_repo)
+            proc_env = self._run_cli(
+                json.dumps({"command": 'git commit -m "env"'}),
+                cwd=base,
+                extra_args=args,
+                env=env,
+            )
+            out_env = self._parse_grok_output(proc_env)
+            self.assertEqual(out_env["permission"], "deny")
+
+    def test_grok_build_pre_tool_use_file_tools_and_ask_fallback(self) -> None:
+        args = ("--harness", "grok-build", "--event", "pre_tool_use")
+        prefix = "[Grok Build preToolUse: confirmation required] "
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for tool_name in ("Write", "Edit", "StrReplace", "Delete"):
+                with self.subTest(tool=tool_name, target="protected"):
+                    payload = json.dumps(
+                        {
+                            "hook_event_name": "preToolUse",
+                            "workspace_roots": [str(root)],
+                            "tool_name": tool_name,
+                            "tool_input": {"file_path": ".vibe-core-41-protected.txt"},
+                        }
+                    )
+                    out = self._parse_grok_output(self._run_cli(payload, extra_args=args))
+                    self.assertEqual(out["permission"], "deny")
+                    self.assertEqual(out["user_message"], out["agent_message"])
+
+            for tool_name, rel_path in (("Write", "README.md"), ("Edit", "src/app.py")):
+                with self.subTest(tool=tool_name, target=rel_path):
+                    payload = json.dumps(
+                        {
+                            "hook_event_name": "preToolUse",
+                            "workspace_roots": [str(root)],
+                            "tool_name": tool_name,
+                            "tool_input": {"file_path": rel_path},
+                        }
+                    )
+                    out = self._parse_grok_output(self._run_cli(payload, extra_args=args))
+                    self.assertEqual(out, {"permission": "allow"})
+
+            for shell_tool in ("Shell", "Bash"):
+                with self.subTest(shell_tool=shell_tool):
+                    payload = json.dumps(
+                        {
+                            "hook_event_name": "preToolUse",
+                            "workspace_roots": [str(root)],
+                            "tool_name": shell_tool,
+                            "tool_input": {"command": "git clean -fd"},
+                        }
+                    )
+                    out = self._parse_grok_output(self._run_cli(payload, extra_args=args))
+                    self.assertEqual(out["permission"], "deny")
+                    self.assertTrue(out["user_message"].startswith(prefix), msg=out["user_message"])
+                    self.assertEqual(out["user_message"], out["agent_message"])
+
+    def test_grok_build_wrapper_executes_cross_platform_shell(self) -> None:
+        cmd = (
+            "./core/hooks/run-hook.cmd ./core/hooks/guard_engine.py "
+            "--harness grok-build --event before_shell_execution"
+        )
+        for shell_cmd, expected_permission in (
+            ("git push", "deny"),
+            ('echo "git push"', "allow"),
+        ):
+            with self.subTest(command=shell_cmd):
+                payload = json.dumps({"command": shell_cmd}).encode("utf-8")
+                if sys.platform == "win32":
+                    argv = ["powershell.exe", "-NoProfile", "-Command", cmd]
+                else:
+                    argv = ["sh", "-c", cmd]
+                proc = subprocess.run(
+                    argv,
+                    input=payload,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=str(REPO_ROOT),
+                    check=False,
+                )
+                out = self._parse_grok_output(proc)
+                self.assertEqual(out["permission"], expected_permission)
 
 
 if __name__ == "__main__":

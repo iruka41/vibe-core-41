@@ -494,6 +494,133 @@ class SyncAdapterTests(unittest.TestCase):
                 proc_check.returncode, 0, msg=proc_check.stdout.decode("utf-8", errors="replace")
             )
 
+    def test_cursor_hooks_json_generation_unquoted_commands_and_zero_drift(self) -> None:
+        cases = (
+            ("copy", ".harness", "./.agents/hooks/run-hook.cmd ./.agents/hooks/guard_engine.py"),
+            ("relative", ".harness", ".harness/core/hooks/run-hook.cmd .harness/core/hooks/guard_engine.py"),
+            (
+                "relative",
+                "vendor/vibe-core-41",
+                "vendor/vibe-core-41/core/hooks/run-hook.cmd vendor/vibe-core-41/core/hooks/guard_engine.py",
+            ),
+        )
+        for hook_mode, harness_dir, expected_prefix in cases:
+            with self.subTest(hook_mode=hook_mode, harness_dir=harness_dir), tempfile.TemporaryDirectory() as tmp:
+                project = Path(tmp)
+                _make_manifest(project, {"hook_mode": hook_mode, "harness_dir": harness_dir})
+
+                proc_apply = _run_sync("--project", str(project), "--apply")
+                self.assertEqual(
+                    proc_apply.returncode, 0, msg=proc_apply.stderr.decode("utf-8", errors="replace")
+                )
+
+                cursor_hooks_path = project / ".cursor" / "hooks.json"
+                raw = cursor_hooks_path.read_bytes()
+                self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
+                self.assertNotIn(b"\r", raw)
+
+                data = json.loads(raw.decode("utf-8"))
+                self.assertEqual(data["version"], 1)
+                self.assertEqual(set(data["hooks"].keys()), {"beforeShellExecution", "preToolUse"})
+
+                shell_hooks = data["hooks"]["beforeShellExecution"]
+                self.assertEqual(len(shell_hooks), 1)
+                self.assertEqual(
+                    shell_hooks[0]["command"],
+                    f"{expected_prefix} --harness grok-build --event before_shell_execution",
+                )
+                self.assertNotIn('"', shell_hooks[0]["command"])
+                self.assertEqual(shell_hooks[0]["timeout"], 10)
+
+                pre_tool_hooks = data["hooks"]["preToolUse"]
+                self.assertEqual(len(pre_tool_hooks), 1)
+                self.assertEqual(pre_tool_hooks[0]["matcher"], "Write|Edit|StrReplace|Delete")
+                self.assertEqual(
+                    pre_tool_hooks[0]["command"],
+                    f"{expected_prefix} --harness grok-build --event pre_tool_use",
+                )
+                self.assertNotIn('"', pre_tool_hooks[0]["command"])
+                self.assertEqual(pre_tool_hooks[0]["timeout"], 10)
+
+                managed = json.loads(
+                    (project / ".vibe-core-41" / ".managed-files.json").read_text(encoding="utf-8")
+                )
+                self.assertIn(".cursor/hooks.json", managed["files"])
+
+                proc_check = _run_sync("--project", str(project), "--check")
+                self.assertEqual(
+                    proc_check.returncode, 0, msg=proc_check.stdout.decode("utf-8", errors="replace")
+                )
+
+    def test_cursor_hooks_json_preserves_user_hooks_and_disables_managed_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project, {"hook_mode": "copy", "hooks": {"enabled": True}})
+            cursor_hooks_path = project / ".cursor" / "hooks.json"
+            user_shell = {"command": "./scripts/user-shell-check.sh", "timeout": 5}
+            user_pre_tool = {"matcher": "Write", "command": "./scripts/user-write-check.sh", "timeout": 5}
+            other_event = [{"command": "./scripts/after-edit.sh"}]
+
+            _write_text(
+                cursor_hooks_path,
+                json.dumps(
+                    {
+                        "version": 1,
+                        "hooks": {
+                            "beforeShellExecution": [user_shell],
+                            "preToolUse": [user_pre_tool],
+                            "afterFileEdit": other_event,
+                        },
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8-sig",
+            )
+            self.assertTrue(cursor_hooks_path.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+            proc_enable = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(
+                proc_enable.returncode, 0, msg=proc_enable.stderr.decode("utf-8", errors="replace")
+            )
+
+            raw_enabled = cursor_hooks_path.read_bytes()
+            self.assertFalse(raw_enabled.startswith(b"\xef\xbb\xbf"))
+            self.assertNotIn(b"\r", raw_enabled)
+            enabled_data = json.loads(raw_enabled.decode("utf-8"))
+            self.assertEqual(enabled_data["hooks"]["afterFileEdit"], other_event)
+            self.assertEqual(enabled_data["hooks"]["beforeShellExecution"][0], user_shell)
+            self.assertEqual(len(enabled_data["hooks"]["beforeShellExecution"]), 2)
+            self.assertEqual(enabled_data["hooks"]["preToolUse"][0], user_pre_tool)
+            self.assertEqual(len(enabled_data["hooks"]["preToolUse"]), 2)
+
+            proc_check_enabled = _run_sync("--project", str(project), "--check")
+            self.assertEqual(
+                proc_check_enabled.returncode,
+                0,
+                msg=proc_check_enabled.stdout.decode("utf-8", errors="replace"),
+            )
+
+            _make_manifest(project, {"hook_mode": "copy", "hooks": {"enabled": False}})
+            proc_disable = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(
+                proc_disable.returncode, 0, msg=proc_disable.stderr.decode("utf-8", errors="replace")
+            )
+
+            self.assertTrue(cursor_hooks_path.is_file())
+            disabled_data = json.loads(cursor_hooks_path.read_text(encoding="utf-8"))
+            self.assertEqual(disabled_data["hooks"]["afterFileEdit"], other_event)
+            self.assertEqual(disabled_data["hooks"]["beforeShellExecution"], [user_shell])
+            self.assertEqual(disabled_data["hooks"]["preToolUse"], [user_pre_tool])
+
+            proc_check_disabled = _run_sync("--project", str(project), "--check")
+            self.assertEqual(
+                proc_check_disabled.returncode,
+                0,
+                msg=proc_check_disabled.stdout.decode("utf-8", errors="replace"),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

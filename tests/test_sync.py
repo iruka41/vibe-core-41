@@ -83,7 +83,16 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("<!-- vibe-core-41:project-rules:start -->", agents_text)
             self.assertIn("<!-- vibe-core-41:project-rules:end -->", agents_text)
             self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
+            self.assertIn("전역 핵심 운영 원칙", agents_text)
             self.assertIn("안티-AI-슬롭 디자인 가드레일", agents_text)
+            self.assertLess(
+                agents_text.index("[VIBE-CORE-41-RULE-OK]"),
+                agents_text.index("전역 핵심 운영 원칙"),
+            )
+            self.assertLess(
+                agents_text.index("전역 핵심 운영 원칙"),
+                agents_text.index("안티-AI-슬롭 디자인 가드레일"),
+            )
             self.assertIn("테스트 규칙이다.", agents_text)
 
             skill_path = project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md"

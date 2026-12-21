@@ -69,12 +69,15 @@ class GuardEngineTests(unittest.TestCase):
                     result = guard.evaluate_tool_call(payload)
                     self.assertEqual(result["decision"], "deny")
 
-    def test_builtin_git_push_force_ask(self) -> None:
+    def test_builtin_git_push_deny(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             commands = [
                 "git push",
                 "git push origin main",
+                "git push --force",
+                "git push --force-with-lease",
+                "git push origin +main:main",
                 "git -C repo push --force",
                 "git status; git push",
             ]
@@ -85,7 +88,7 @@ class GuardEngineTests(unittest.TestCase):
                         "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
                     }
                     result = guard.evaluate_tool_call(payload)
-                    self.assertEqual(result["decision"], "force_ask")
+                    self.assertEqual(result["decision"], "deny")
 
     def test_normal_files_and_safe_commands_allow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,7 +97,16 @@ class GuardEngineTests(unittest.TestCase):
                 ("write_file", {"Path": "README.md"}),
                 ("edit_file", {"Path": "src/app.py"}),
                 ("run_command", {"CommandLine": "git status"}),
-                ("run_command", {"CommandLine": 'git commit -m "push fix"'}),
+                ("run_command", {"CommandLine": "git diff"}),
+                ("run_command", {"CommandLine": 'git log -n 3 --grep="push"'}),
+                ("run_command", {"CommandLine": "git add ."}),
+                ("run_command", {"CommandLine": "git fetch origin"}),
+                ("run_command", {"CommandLine": "git rev-parse HEAD"}),
+                ("run_command", {"CommandLine": "git branch -a"}),
+                ("run_command", {"CommandLine": "git merge --abort"}),
+                ("run_command", {"CommandLine": "git checkout main"}),
+                ("run_command", {"CommandLine": "git checkout -b feat/new"}),
+                ("run_command", {"CommandLine": 'echo "git push --force"'}),
                 ("run_command", {"CommandLine": "git pull origin main"}),
                 ("run_command", {"CommandLine": "python -m unittest"}),
             ]
@@ -228,8 +240,20 @@ class GuardEngineTests(unittest.TestCase):
         )
         proc = self._run_cli(payload)
         out = self._parse_single_line_output(proc)
-        self.assertEqual(out["decision"], "force_ask")
+        self.assertEqual(out["decision"], "deny")
         self.assertEqual(proc.stderr, b"")
+
+        payload_ask = json.dumps(
+            {
+                "conversationId": "conv-1",
+                "hookEventName": "PreToolUse",
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "git restore app.py"}},
+            }
+        )
+        proc_ask = self._run_cli(payload_ask)
+        out_ask = self._parse_single_line_output(proc_ask)
+        self.assertEqual(out_ask["decision"], "force_ask")
+        self.assertEqual(proc_ask.stderr, b"")
 
     def test_utf8_bom_stdin_and_policy_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -342,7 +366,8 @@ class GuardEngineTests(unittest.TestCase):
             prefix = "[Portable mode: confirmation required] "
             cases = [
                 ("rm -rf /", False),
-                ("git push origin main", True),
+                ("git push origin main", False),
+                ("git clean -fd", True),
                 ("deploy prod", True),
                 ("npm publish", True),
             ]
@@ -428,6 +453,295 @@ class GuardEngineTests(unittest.TestCase):
         self.assertEqual(proc_bad.returncode, 0)
         self.assertEqual(proc_bad.stdout, b"")
         self.assertTrue(proc_bad.stderr.decode("utf-8", errors="replace").strip())
+
+    def _init_git_repo(self, repo_dir: Path, branch: str = "main", remote_default: str | None = None) -> None:
+        repo_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-b", branch], cwd=str(repo_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo_dir), check=True)
+        subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(repo_dir), check=True)
+        (repo_dir / "note.txt").write_text("init\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=str(repo_dir), check=True)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=str(repo_dir), stdout=subprocess.PIPE, check=True)
+        if remote_default:
+            subprocess.run(
+                ["git", "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{remote_default}"],
+                cwd=str(repo_dir),
+                check=True,
+            )
+
+    def _eval_cmd(self, root: Path, command: str) -> str:
+        payload = {
+            "workspacePaths": [str(root)],
+            "toolCall": {"name": "run_command", "args": {"CommandLine": command}},
+        }
+        return guard.evaluate_tool_call(payload)["decision"]
+
+    def test_git_commit_amend_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="feat/test")
+            self.assertEqual(self._eval_cmd(root, "git commit --amend"), "deny")
+            self.assertEqual(self._eval_cmd(root, "git commit --amen --no-edit"), "deny")
+            self.assertEqual(self._eval_cmd(root, 'git commit -am "regular msg"'), "force_ask")
+            self.assertEqual(self._eval_cmd(root, 'git commit -am "--amend"'), "force_ask")
+
+    def test_git_commit_protected_main_and_master_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            main_repo = Path(tmp) / "main_repo"
+            master_repo = Path(tmp) / "master_repo"
+            self._init_git_repo(main_repo, branch="main")
+            self._init_git_repo(master_repo, branch="master")
+            self.assertEqual(self._eval_cmd(main_repo, 'git commit -m "wip"'), "deny")
+            self.assertEqual(self._eval_cmd(master_repo, 'git commit -m "wip"'), "deny")
+
+    def test_git_commit_remote_origin_head_protected_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="develop", remote_default="develop")
+            self.assertEqual(self._eval_cmd(root, 'git commit -m "direct"'), "deny")
+
+    def test_git_commit_feature_branch_force_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="feat/test")
+            self.assertEqual(self._eval_cmd(root, 'git commit -m "feat"'), "force_ask")
+
+    def test_git_reset_hard_and_abbrev_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for cmd in ("git reset --hard", "git reset --hard HEAD~1", "git reset --har", "git reset --ha"):
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "deny")
+
+    def test_git_reset_soft_and_mixed_force_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for cmd in ("git reset", "git reset --soft HEAD~1", "git reset --mixed HEAD~1", "git reset HEAD file.py"):
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "force_ask")
+
+    def test_git_branch_delete_protected_deny(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="feat/test", remote_default="develop")
+            cases = [
+                "git branch -d main",
+                "git branch -D master",
+                "git branch --delete main",
+                "git branch -Df main",
+                "git branch -D develop",
+                "git branch -rd origin/main",
+            ]
+            for cmd in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "deny")
+
+    def test_git_branch_delete_feature_force_ask_and_list_allow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="main")
+            self.assertEqual(self._eval_cmd(root, "git branch -d feat/old"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "git branch -D feat/old"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "git branch --delete feat/old"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "git branch"), "allow")
+            self.assertEqual(self._eval_cmd(root, "git branch -a"), "allow")
+            self.assertEqual(self._eval_cmd(root, "git branch --list main"), "allow")
+
+    def test_git_restore_and_clean_force_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for cmd in ("git restore app.py", "git restore --staged .", "git clean -fd", "git clean -n"):
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "force_ask")
+
+    def test_git_checkout_force_and_file_overwrite_force_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                "git checkout -f main",
+                "git checkout --force feat/x",
+                "git checkout -- app.py",
+                "git checkout .",
+                "git checkout HEAD app.py",
+                "git checkout -p app.py",
+                "git checkout -B main",
+            ]
+            for cmd in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "force_ask")
+
+    def test_git_checkout_branch_switch_and_create_allow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                "git checkout main",
+                "git checkout feat/new",
+                "git checkout -b feat/new",
+                "git checkout -b feat/new main",
+            ]
+            for cmd in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "allow")
+
+    def test_git_merge_force_ask_and_abort_allow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self._eval_cmd(root, "git merge feat/x"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "git merge --no-ff feat/x"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "git merge --abort"), "allow")
+
+    def test_compound_command_strongest_decision_priority(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self._eval_cmd(root, "git status && git restore a.py && git push"), "deny")
+            self.assertEqual(self._eval_cmd(root, "git status && git merge feat/a && git diff"), "force_ask")
+            policy_dir = root / ".vibe-core-41"
+            policy_dir.mkdir(parents=True)
+            (policy_dir / "policy.json").write_text(
+                json.dumps({"ask_commands": ["npm publish"]}), encoding="utf-8"
+            )
+            self.assertEqual(self._eval_cmd(root, "npm publish && git clean -fd"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "npm publish && git push"), "deny")
+
+    def test_trap1_attached_operators_split(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self._eval_cmd(root, "echo a&&git push"), "deny")
+            self.assertEqual(self._eval_cmd(root, "echo a;git reset --hard"), "deny")
+            self.assertEqual(self._eval_cmd(root, "true||git restore a.py"), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "(git push)"), "deny")
+
+    def test_trap2_windows_backslash_and_git_exe_normalization(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                (r"cd C:\repo && git.exe push", "deny"),
+                (r'"C:\Program Files\Git\bin\GIT.EXE" push', "deny"),
+                (r"C:\Git\bin\GIT.EXE push", "deny"),
+                (r".\git.cmd reset --hard", "deny"),
+                (r"cd C:\repo\ && git.exe status", "allow"),
+            ]
+            for cmd, expected in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), expected)
+
+    def test_trap3_command_substitutions_and_backticks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(self._eval_cmd(root, "echo $(git push)"), "deny")
+            self.assertEqual(self._eval_cmd(root, 'echo "$(git reset --hard)"'), "deny")
+            self.assertEqual(self._eval_cmd(root, "echo `git push`"), "deny")
+            self.assertEqual(self._eval_cmd(root, 'echo "`git commit --amend`"'), "deny")
+            self.assertEqual(self._eval_cmd(root, "echo '$(git push)'"), "allow")
+
+    def test_trap3_nested_shells_cmd_posix_and_powershell(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                ('cmd /c "git reset --hard"', "deny"),
+                ('sh -c "git push"', "deny"),
+                ('bash -c "git branch -D main"', "deny"),
+                ("bash -lc 'git push --force'", "deny"),
+                ('zsh -c "git clean -fd"', "force_ask"),
+                ('powershell -Command "git branch -D main"', "deny"),
+                ('powershell -c "git push"', "deny"),
+                ('pwsh -c "git merge feat/x"', "force_ask"),
+            ]
+            for cmd, expected in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), expected)
+
+    def test_trap3_wrappers_env_sudo_timeout_xargs_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                ("env FOO=1 git push", "deny"),
+                ("sudo -u root git clean -fd", "force_ask"),
+                ("timeout 30 git reset --hard", "deny"),
+                ("xargs -I {} git push origin {}", "deny"),
+                ("command git push", "deny"),
+                ("command -v git", "allow"),
+            ]
+            for cmd, expected in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), expected)
+
+    def test_trap3_depth_limit_exceeded_force_ask(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = "sh -c \"sh -c 'sh -c \\\"sh -c \\\\\\\"sh -c git_push\\\\\\\"\\\"'\""
+            # Build clean 6-level nesting using $() substitutions.
+            cmd = "$($($($($($(git status))))))"
+            self.assertEqual(self._eval_cmd(root, cmd), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "$($($($($($(echo hi))))))"), "allow")
+            self.assertIsInstance(nested, str)
+
+    def test_trap4_strings_comments_and_midword_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="feat/test")
+            self.assertEqual(self._eval_cmd(root, 'echo "git push --force"'), "allow")
+            self.assertEqual(self._eval_cmd(root, 'git commit -m "fix git reset --hard"'), "force_ask")
+            self.assertEqual(self._eval_cmd(root, "# git push"), "allow")
+            self.assertEqual(self._eval_cmd(root, "git status; # git push"), "allow")
+            self.assertEqual(self._eval_cmd(root, "echo foo#bar && git push"), "deny")
+
+    def test_trap4_git_global_options_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="main")
+            cases = [
+                f'git -C "{root}" push',
+                "git -c core.autocrlf=false push",
+                f'git --git-dir "{root / ".git"}" push',
+                f'git --git-dir="{root / ".git"}" reset --hard',
+                f'git --work-tree "{root}" --namespace ns --super-prefix sp --config-env K=V push',
+                f'git --work-tree="{root}" --namespace=ns --super-prefix=sp --config-env=K=V commit -m "x"',
+            ]
+            for cmd in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "deny")
+
+    def test_trap5_cd_pushd_set_location_and_git_c_repo_tracking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            main_repo = base / "repo_main"
+            feat_repo = base / "repo_feat"
+            self._init_git_repo(main_repo, branch="main")
+            self._init_git_repo(feat_repo, branch="feat/test")
+
+            self.assertEqual(self._eval_cmd(base, f'cd "{main_repo}" && git commit -m "x"'), "deny")
+            self.assertEqual(self._eval_cmd(base, f'cd "{feat_repo}" && git commit -m "x"'), "force_ask")
+            self.assertEqual(self._eval_cmd(base, f'pushd "{main_repo}" && git commit -m "x"'), "deny")
+            self.assertEqual(self._eval_cmd(base, f'Set-Location "{main_repo}"; git commit -m "x"'), "deny")
+            self.assertEqual(self._eval_cmd(base, f'git -C "{main_repo}" commit -m "x"'), "deny")
+            self.assertEqual(self._eval_cmd(base, f'git -C "{feat_repo}" commit -m "x"'), "force_ask")
+
+    def test_trap5_unclosed_quote_and_dynamic_var_fail_safe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                'git commit -m "unclosed',
+                "cd $TARGET && git commit -m x",
+                "cd %TARGET% && git commit -m x",
+            ]
+            for cmd in cases:
+                with self.subTest(cmd=cmd):
+                    self.assertEqual(self._eval_cmd(root, cmd), "force_ask")
+                    portable_payload = json.dumps(
+                        {
+                            "hook_event_name": "pre_tool_use",
+                            "workspace_paths": [str(root)],
+                            "tool_profile": {"name": "shell", "input": {"command": cmd}},
+                        }
+                    )
+                    proc = self._run_cli(portable_payload)
+                    out = self._parse_single_line_output(proc)
+                    self.assertEqual(out["decision"], "deny")
+                    self.assertTrue(
+                        out["reason"].startswith("[Portable mode: confirmation required] "),
+                        msg=out["reason"],
+                    )
 
 
 if __name__ == "__main__":

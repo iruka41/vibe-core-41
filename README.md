@@ -42,10 +42,11 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.2.0
+├── VERSION                         # 0.3.0
 ├── core/
 │   ├── rules/
 │   │   ├── 00-canary.md            # "vibe-core-41 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
+│   │   ├── 05-global-principles.md # OS 중립 전역 핵심 운영 원칙 5항목
 │   │   └── 10-anti-ai-slop.md      # 범용 안티-AI-슬롭 디자인 가드레일 규칙
 │   ├── skills/
 │   │   ├── vibe-core-41-code-map/
@@ -103,7 +104,7 @@ vibe-core-41/
 
 ### `.vibe-core-41/policy.json` (선택)
 
-`guard_engine.py`가 기본 내장 규칙(`.vibe-core-41-protected.txt` 쓰기 `deny`, `git push` 실행 `force_ask`)에 동적으로 결합합니다.
+`guard_engine.py`가 기본 내장 규칙(`.vibe-core-41-protected.txt` 쓰기 `deny`, 정밀 Git/셸 안전 가드: `git push`·`commit --amend`·보호 브랜치 `commit`/삭제·`reset --hard` `deny`, 작업 브랜치 `commit`·`reset`·`restore`·`clean`·강제 `checkout`·`merge` `force_ask`)에 동적으로 결합합니다.
 
 ```json
 {
@@ -212,4 +213,4 @@ python3 -m unittest discover -s tests -v
 1. **Rule 카나리**: 에이전트에 `"vibe-core-41 확인"` 입력 → 응답 첫 줄 `[VIBE-CORE-41-RULE-OK]` 확인
 2. **Skill 카나리**: `"vibe-core-41-ping 스킬 호출"` 입력 → `[VIBE-CORE-41-SKILL-OK]` 출력 확인
 3. **Hook `deny`**: `.vibe-core-41-protected.txt` 수정 시도 → `PreToolUse` 차단(`deny`) 확인
-4. **Hook `force_ask`**: `git push` 실행 시도 → 강제 확인 프롬프트(`force_ask`) 확인
+4. **Hook Git 안전 가드**: `git push` 실행 시도 → 차단(`deny`), `git clean` / `git merge` 실행 시도 → 강제 확인 프롬프트(`force_ask`) 확인

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-22
+
+- 초경량 OS 중립 핵심 규칙 `core/rules/05-global-principles.md` 추가(`00-canary.md`와 `10-anti-ai-slop.md` 사이 자동 병합)
+- `core/hooks/guard_engine.py`에 토큰 파서 기반 정밀 Git/셸 안전 가드 통합(`push`/`commit --amend`/보호 브랜치 `commit`·삭제/`reset --hard` `deny`, 작업 브랜치 `commit`·`reset`·`restore`·`clean`·강제 `checkout`·`merge` `force_ask`, 붙은 연산자·Windows 역슬래시·중첩 셸·문자열/주석·동적 경로 파싱 함정 5종 방어)
+- `tests/test_guard_engine.py` 실저장소·파싱 함정 검증 테스트 대폭 확충 및 `tests/test_sync.py` 핵심 규칙 병합 순서 검증 추가
+
 ## [0.2.0] - 2026-12-22
 
 - **Breaking Change**: 메타 폴더 `.vibe-core/` → `.vibe-core-41/`(`manifest.json`, `.managed-files.json`, `policy.json`, `rules/*.md`, `map/`, `design-lint-baseline.json`) 및 매니페스트 버전 키 `vibe_core_version` → `vibe_core_41_version` 전면 통일

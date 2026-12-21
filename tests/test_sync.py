@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -168,28 +170,32 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("유지되어야 한다.", agents_text)
             self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
 
-    def test_hooks_json_windows_and_macos_commands(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            project = Path(tmp)
-            _make_manifest(project)
+    def test_hooks_json_identical_across_all_oses(self) -> None:
+        for mode, expected_cmd in (
+            (
+                "relative",
+                '"../.harness/core/hooks/run-hook.cmd" ../.harness/core/hooks/guard_engine.py',
+            ),
+            ("copy", '"./hooks/run-hook.cmd" ./hooks/guard_engine.py'),
+        ):
+            with self.subTest(hook_mode=mode), tempfile.TemporaryDirectory() as tmp:
+                project = Path(tmp)
+                _make_manifest(project, {"hook_mode": mode})
+                hooks_path = project / ".agents" / "hooks.json"
 
-            proc_win = _run_sync("--project", str(project), "--apply", "--os", "windows")
-            self.assertEqual(proc_win.returncode, 0, msg=proc_win.stderr.decode("utf-8"))
-            hooks_win = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
-            cmd_win = hooks_win["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertEqual(cmd_win, "python -S ../.harness/core/hooks/guard_engine.py")
+                raw_by_os: dict[str, bytes] = {}
+                for target_os in ("windows", "darwin", "linux"):
+                    proc = _run_sync("--project", str(project), "--apply", "--os", target_os)
+                    self.assertEqual(
+                        proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace")
+                    )
+                    raw_by_os[target_os] = hooks_path.read_bytes()
+                    hooks = json.loads(raw_by_os[target_os].decode("utf-8"))
+                    cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+                    self.assertEqual(cmd, expected_cmd)
 
-            proc_mac = _run_sync("--project", str(project), "--apply", "--os", "darwin")
-            self.assertEqual(proc_mac.returncode, 0, msg=proc_mac.stderr.decode("utf-8"))
-            hooks_mac = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
-            cmd_mac = hooks_mac["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertEqual(cmd_mac, "python3 -S ../.harness/core/hooks/guard_engine.py")
-
-            proc_lin = _run_sync("--project", str(project), "--apply", "--os", "linux")
-            self.assertEqual(proc_lin.returncode, 0, msg=proc_lin.stderr.decode("utf-8"))
-            hooks_lin = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
-            cmd_lin = hooks_lin["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertEqual(cmd_lin, "python3 -S ../.harness/core/hooks/guard_engine.py")
+                self.assertEqual(raw_by_os["windows"], raw_by_os["darwin"])
+                self.assertEqual(raw_by_os["darwin"], raw_by_os["linux"])
 
     def test_hook_copy_mode_executes_and_cleans_up_on_switch_back(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -200,17 +206,26 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8"))
 
             copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
+            copied_wrapper = project / ".agents" / "hooks" / "run-hook.cmd"
             copied_tool = project / ".agents" / "tools" / "code_map.py"
             copied_lint = project / ".agents" / "tools" / "design_lint.py"
             copied_update = project / ".agents" / "tools" / "vibe_core_update.py"
             self.assertTrue(copied_hook.is_file())
+            self.assertTrue(copied_wrapper.is_file())
             self.assertTrue(copied_tool.is_file())
             self.assertTrue(copied_lint.is_file())
             self.assertTrue(copied_update.is_file())
 
+            wrapper_bytes = copied_wrapper.read_bytes()
+            self.assertFalse(wrapper_bytes.startswith(b"\xef\xbb\xbf"))
+            self.assertNotIn(b"\r", wrapper_bytes)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(copied_wrapper.stat().st_mode), 0o755)
+
             managed = json.loads(
                 (project / ".vibe-core" / ".managed-files.json").read_text(encoding="utf-8")
             )
+            self.assertIn(".agents/hooks/run-hook.cmd", managed["files"])
             self.assertIn(".agents/tools/code_map.py", managed["files"])
             self.assertIn(".agents/tools/design_lint.py", managed["files"])
             self.assertIn(".agents/tools/vibe_core_update.py", managed["files"])
@@ -227,7 +242,7 @@ class SyncAdapterTests(unittest.TestCase):
 
             hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
             cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertTrue(cmd.endswith(" ./hooks/guard_engine.py"), msg=cmd)
+            self.assertEqual(cmd, '"./hooks/run-hook.cmd" ./hooks/guard_engine.py')
 
             # Execute copied hook from .agents/ just like Antigravity does.
             hook_proc = subprocess.run(
@@ -254,11 +269,63 @@ class SyncAdapterTests(unittest.TestCase):
             proc_rel = _run_sync("--project", str(project), "--apply")
             self.assertEqual(proc_rel.returncode, 0, msg=proc_rel.stderr.decode("utf-8"))
             self.assertFalse(copied_hook.exists())
+            self.assertFalse(copied_wrapper.exists())
             self.assertFalse((project / ".agents" / "hooks").exists())
             self.assertFalse(copied_tool.exists())
             self.assertFalse(copied_lint.exists())
             self.assertFalse(copied_update.exists())
             self.assertFalse((project / ".agents" / "tools").exists())
+
+    def test_run_hook_wrapper_executes_via_os_shell_with_stdin(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            _make_manifest(project, {"hook_mode": "copy"})
+
+            proc_copy = _run_sync("--project", str(project), "--apply")
+            self.assertEqual(
+                proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8", errors="replace")
+            )
+
+            hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+            cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(cmd, '"./hooks/run-hook.cmd" ./hooks/guard_engine.py')
+
+            payload = json.dumps(
+                {
+                    "toolCall": {
+                        "name": "write_file",
+                        "args": {"Path": ".vibe-core-protected.txt"},
+                    }
+                }
+            ).encode("utf-8")
+
+            if sys.platform == "win32":
+                hook_proc = subprocess.run(
+                    cmd,
+                    shell=True,
+                    input=payload,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=str(project / ".agents"),
+                    check=False,
+                )
+            else:
+                hook_proc = subprocess.run(
+                    ["sh", "-c", cmd],
+                    input=payload,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=str(project / ".agents"),
+                    check=False,
+                )
+
+            self.assertEqual(
+                hook_proc.returncode,
+                0,
+                msg=hook_proc.stderr.decode("utf-8", errors="replace"),
+            )
+            result = json.loads(hook_proc.stdout.decode("utf-8").strip())
+            self.assertEqual(result["decision"], "deny")
 
     def test_sync_preserves_manifest_update_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -333,7 +400,11 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8"))
             hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
             cmd = hooks["vibe-core-guard"]["PreToolUse"][0]["hooks"][0]["command"]
-            self.assertEqual(cmd, "python3 -S ../vendor/vibe-core/core/hooks/guard_engine.py")
+            self.assertEqual(
+                cmd,
+                '"../vendor/vibe-core/core/hooks/run-hook.cmd" '
+                "../vendor/vibe-core/core/hooks/guard_engine.py",
+            )
             agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("version=9.9.9-test", agents_text)
 

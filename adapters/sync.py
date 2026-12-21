@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
@@ -34,6 +35,7 @@ MANIFEST_REL = ".vibe-core/manifest.json"
 AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
+COPIED_WRAPPER_REL = ".agents/hooks/run-hook.cmd"
 
 IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store"})
 IGNORED_COPY_SUFFIXES = (".pyc", ".pyo", ".pyd")
@@ -56,12 +58,6 @@ def _detect_os(override: str | None) -> str:
     if sys.platform == "darwin":
         return "darwin"
     return "linux"
-
-
-def _python_command_for_os(target_os: str) -> str:
-    if target_os == "windows":
-        return "python -S"
-    return "python3 -S"
 
 
 def _read_version(harness_root: Path) -> str:
@@ -314,11 +310,14 @@ def _build_hooks_json(
             raise SyncError(f"Existing {existing_hooks_path} must be a JSON object.")
         existing_data = loaded
 
-    python_cmd = _python_command_for_os(target_os)
+    del target_os
     if hook_mode == "copy":
-        script_arg = "./hooks/guard_engine.py"
+        command = '"./hooks/run-hook.cmd" ./hooks/guard_engine.py'
     else:
-        script_arg = f"../{harness_dir}/core/hooks/guard_engine.py"
+        command = (
+            f'"../{harness_dir}/core/hooks/run-hook.cmd" '
+            f"../{harness_dir}/core/hooks/guard_engine.py"
+        )
 
     existing_data[HOOK_KEY] = {
         "enabled": hooks_enabled,
@@ -328,7 +327,7 @@ def _build_hooks_json(
                 "hooks": [
                     {
                         "type": "command",
-                        "command": f"{python_cmd} {script_arg}",
+                        "command": command,
                         "timeout": HOOK_TIMEOUT,
                     }
                 ],
@@ -446,9 +445,16 @@ def _compute_plan(
         guard_src = harness_root / "core" / "hooks" / "guard_engine.py"
         if not guard_src.is_file():
             raise SyncError(f"Guard hook script not found: {guard_src}")
-        desired[COPIED_HOOK_REL] = _normalize_lf(guard_src.read_text(encoding="utf-8")).encode(
+        desired[COPIED_HOOK_REL] = _normalize_lf(guard_src.read_text(encoding="utf-8-sig")).encode(
             "utf-8"
         )
+
+        wrapper_src = harness_root / "core" / "hooks" / "run-hook.cmd"
+        if not wrapper_src.is_file():
+            raise SyncError(f"Hook wrapper script not found: {wrapper_src}")
+        desired[COPIED_WRAPPER_REL] = _normalize_lf(
+            wrapper_src.read_text(encoding="utf-8-sig")
+        ).encode("utf-8")
 
     if hook_mode == "copy":
         desired.update(_collect_core_tools(harness_root))
@@ -525,6 +531,11 @@ def run_sync(
         if actions[rel_path] in ("CREATE", "UPDATE"):
             _write_bytes_lf(project_root / rel_path, desired[rel_path])
 
+    if os.name != "nt" and COPIED_WRAPPER_REL in desired:
+        wrapper_dest = project_root / COPIED_WRAPPER_REL
+        if wrapper_dest.is_file():
+            os.chmod(wrapper_dest, 0o755)
+
     agents_root = project_root / ".agents"
     for rel_path in stale_deletes:
         target = project_root / rel_path
@@ -581,7 +592,7 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="target_os",
         choices=("windows", "darwin", "linux"),
         default=None,
-        help="Override OS detection for hooks.json command.",
+        help="Accepted for CLI compatibility; hooks.json is now OS-agnostic.",
     )
     return parser
 

@@ -39,8 +39,10 @@
 
 ```text
 vibe-core-41/
+├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
+├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.1.0-alpha
+├── VERSION                         # 0.1.1
 ├── core/
 │   ├── rules/
 │   │   ├── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
@@ -55,7 +57,8 @@ vibe-core-41/
 │   │   └── vibe-core-update/
 │   │       └── SKILL.md            # 원격 하네스 갱신(--dry-run/--apply/--check) 안내 스킬
 │   ├── hooks/
-│   │   └── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
+│   │   ├── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
+│   │   └── run-hook.cmd            # Windows(cmd)·macOS/Linux(sh) 공용 폴리글롯 훅 래퍼
 │   └── tools/
 │       ├── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
 │       ├── design_lint.py          # 표준 라이브러리 안티-AI-슬롭 정적 점검 CLI
@@ -94,8 +97,8 @@ vibe-core-41/
 ```
 
 - `hook_mode`:
-  - `"relative"`(기본): `.agents/` 기준으로 `../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_update.py`)를 복사하고 훅은 `./hooks/guard_engine.py`를 호출합니다.
+  - `"relative"`(기본): `.agents/` 기준으로 `"../<harness_dir>/core/hooks/run-hook.cmd" ../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`, `.agents/hooks/run-hook.cmd`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_update.py`)를 복사하고 훅은 `"./hooks/run-hook.cmd" ./hooks/guard_engine.py`를 호출합니다.
 
 ### `.vibe-core/policy.json` (선택)
 
@@ -183,13 +186,13 @@ python adapters/sync.py --project /path/to/project --apply --hook-mode copy
 - `AGENTS.md`는 마커(`<!-- vibe-core:core-rules:start/end -->`, `<!-- vibe-core:project-rules:start/end -->`)로 중앙 영역과 프로젝트 영역을 구분합니다.
 - `.vibe-core/.managed-files.json`에 기록된 파일만 관리·정리하며 기존 프로젝트 스킬과 커스텀 `hooks.json` 키는 건드리지 않습니다.
 - 비관리 기존 파일이 중앙 스킬·훅·도구 복사 경로(`.agents/skills/`, `.agents/hooks/`, `.agents/tools/`)와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
-- 현재 OS를 감지해 Windows는 `python -S`, macOS/Linux는 `python3 -S` 명령으로 `.agents/hooks.json`을 생성합니다. (`--os windows|darwin|linux`로 수동 지정 가능)
+- OS에 관계없이 폴리글롯 래퍼(`run-hook.cmd`)를 호출하는 동일한 `.agents/hooks.json`을 생성합니다. (`--os` 옵션은 CLI 하위 호환용으로 유지되며 POSIX `copy` 모드에서는 `.agents/hooks/run-hook.cmd`에 실행 권한 `0o755`를 자동 부여합니다.)
 
 ## OS 전환 시 운영 규칙
 
-- Windows에서 생성·커밋한 `.agents/hooks.json`에는 `python -S` 명령이 기록됩니다.
-- macOS(또는 Linux)에서 같은 프로젝트를 이어서 사용할 때는 `python3 <경로>/adapters/sync.py --project . --apply`를 1회 실행해 `.agents/hooks.json`의 명령을 `python3 -S`로 갱신합니다.
-- 반대로 macOS/Linux에서 Windows로 돌아올 때는 `python <경로>/adapters/sync.py --project . --apply`를 1회 실행해 `python -S`로 되돌립니다.
+- `v0.1.1`부터 `.agents/hooks.json`은 OS 무관 폴리글롯 래퍼(`run-hook.cmd`)를 호출하므로 Windows와 macOS/Linux 간 전환 시 `sync.py --apply`를 다시 실행하거나 `hooks.json`을 수정할 필요가 없습니다.
+- Windows(`cmd /c`)는 `py -3` → `python` → `python3`, macOS/Linux(`sh -c`)는 `python3` → `python` 순으로 Python 3을 자동 탐색해 `PYTHONUTF8=1`·`-S`로 실행합니다.
+- `.gitattributes`가 `*.cmd`·`*.sh`를 LF로 고정하며, POSIX 환경의 `copy` 모드는 `sync.py --apply` 시 `0o755` 권한을 부여하고 `relative` 모드는 Git에 `100755`로 기록된 `core/hooks/run-hook.cmd`를 직접 실행합니다.
 
 ## 자체 테스트
 

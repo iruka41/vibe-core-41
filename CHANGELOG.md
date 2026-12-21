@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-22
+
+- Python 3.9 호환성 수정: 테스트 코드의 Python 3.10+ 전용 `Path.write_text(..., newline=...)` 호출을 `Path.open("w", encoding=..., newline="\n")`으로 교체하고 전체 `.py` 파일의 Python 3.9 문법·표준 라이브러리 호환성 점검 완료
+
 ## [0.1.1] - 2026-12-22
 
 - 폴리글롯 훅 래퍼(`core/hooks/run-hook.cmd`) 도입으로 Windows/macOS `hooks.json` 핑퐁 제거 및 OS 무관 명령 생성

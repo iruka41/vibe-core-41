@@ -28,6 +28,12 @@ def _load_update_module():
 updater = _load_update_module()
 
 
+def _write_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding=encoding, newline="\n") as handle:
+        handle.write(text)
+
+
 def _git(args: list[str], cwd: Path) -> str:
     proc = subprocess.run(
         ["git", *args],
@@ -43,7 +49,7 @@ def _init_mock_harness_repo(repo_dir: Path) -> tuple[str, str]:
     """Create a local git repo mirroring vibe-core-41 with v0.1.0 tag and v0.2.0 HEAD."""
     shutil.copytree(REPO_ROOT / "core", repo_dir / "core")
     shutil.copytree(REPO_ROOT / "adapters", repo_dir / "adapters")
-    (repo_dir / "VERSION").write_text("0.1.0-test\n", encoding="utf-8", newline="\n")
+    _write_text(repo_dir / "VERSION", "0.1.0-test\n")
 
     _git(["init", "-b", "main"], cwd=repo_dir)
     _git(["config", "user.email", "test@example.com"], cwd=repo_dir)
@@ -53,7 +59,7 @@ def _init_mock_harness_repo(repo_dir: Path) -> tuple[str, str]:
     _git(["tag", "v0.1.0"], cwd=repo_dir)
     sha_v1 = _git(["rev-parse", "HEAD"], cwd=repo_dir)
 
-    (repo_dir / "VERSION").write_text("0.2.0-test\n", encoding="utf-8", newline="\n")
+    _write_text(repo_dir / "VERSION", "0.2.0-test\n")
     _git(["add", "VERSION"], cwd=repo_dir)
     _git(["commit", "-m", "v0.2.0"], cwd=repo_dir)
     sha_v2 = _git(["rev-parse", "HEAD"], cwd=repo_dir)
@@ -83,7 +89,8 @@ class VibeCoreUpdateTests(unittest.TestCase):
             project = base / "target"
             manifest_path = project / ".vibe-core" / "manifest.json"
             manifest_path.parent.mkdir(parents=True)
-            manifest_path.write_text(
+            _write_text(
+                manifest_path,
                 json.dumps(
                     {
                         "schema_version": 1,
@@ -100,7 +107,6 @@ class VibeCoreUpdateTests(unittest.TestCase):
                 )
                 + "\n",
                 encoding="utf-8-sig",
-                newline="\n",
             )
             self.assertTrue(manifest_path.read_bytes().startswith(b"\xef\xbb\xbf"))
 
@@ -136,9 +142,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
 
             # Drift causes --check to exit 1.
-            (project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md").write_text(
-                "tampered\n", encoding="utf-8", newline="\n"
-            )
+            _write_text(project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md", "tampered\n")
             proc_check_drift = _run_update(
                 "--project", str(project), "--repo", str(harness_repo), "--check"
             )

@@ -21,9 +21,10 @@ def _write_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _write_text(path: Path, text: str) -> None:
+def _write_text(path: Path, text: str, *, encoding: str = "utf-8") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    with path.open("w", encoding=encoding, newline="\n") as handle:
+        handle.write(text)
 
 
 def _make_manifest(project_root: Path, extra: dict | None = None) -> None:
@@ -418,7 +419,8 @@ class SyncAdapterTests(unittest.TestCase):
             for path in (manifest_path, managed_path, hooks_path):
                 path.parent.mkdir(parents=True, exist_ok=True)
 
-            manifest_path.write_text(
+            _write_text(
+                manifest_path,
                 json.dumps(
                     {
                         "schema_version": 1,
@@ -434,9 +436,9 @@ class SyncAdapterTests(unittest.TestCase):
                 )
                 + "\n",
                 encoding="utf-8-sig",
-                newline="\n",
             )
-            managed_path.write_text(
+            _write_text(
+                managed_path,
                 json.dumps(
                     {
                         "schema_version": 1,
@@ -449,9 +451,9 @@ class SyncAdapterTests(unittest.TestCase):
                 )
                 + "\n",
                 encoding="utf-8-sig",
-                newline="\n",
             )
-            hooks_path.write_text(
+            _write_text(
+                hooks_path,
                 json.dumps(
                     {"bom-hook": {"enabled": True, "PreToolUse": []}},
                     ensure_ascii=False,
@@ -459,7 +461,6 @@ class SyncAdapterTests(unittest.TestCase):
                 )
                 + "\n",
                 encoding="utf-8-sig",
-                newline="\n",
             )
 
             for path in (manifest_path, managed_path, hooks_path):

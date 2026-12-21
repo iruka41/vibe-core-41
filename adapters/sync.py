@@ -1,7 +1,7 @@
 """Synchronize vibe-core-41 rules, skills, and hooks into a target project.
 
 Standard-library-only CLI supporting `--dry-run` (default), `--apply`, and
-`--check`. Tracks owned files in `.vibe-core/.managed-files.json` so existing
+`--check`. Tracks owned files in `.vibe-core-41/.managed-files.json` so existing
 project-local skills and custom hook entries are never overwritten or deleted.
 """
 
@@ -17,21 +17,21 @@ import re
 import sys
 from typing import Any
 
-CORE_RULES_START = "<!-- vibe-core:core-rules:start -->"
-CORE_RULES_END = "<!-- vibe-core:core-rules:end -->"
-PROJECT_RULES_START = "<!-- vibe-core:project-rules:start -->"
-PROJECT_RULES_END = "<!-- vibe-core:project-rules:end -->"
-MANAGED_HEADER_PREFIX = "<!-- vibe-core:managed-header "
+CORE_RULES_START = "<!-- vibe-core-41:core-rules:start -->"
+CORE_RULES_END = "<!-- vibe-core-41:core-rules:end -->"
+PROJECT_RULES_START = "<!-- vibe-core-41:project-rules:start -->"
+PROJECT_RULES_END = "<!-- vibe-core-41:project-rules:end -->"
+MANAGED_HEADER_PREFIX = "<!-- vibe-core-41:managed-header "
 
-HOOK_KEY = "vibe-core-guard"
+HOOK_KEY = "vibe-core-41-guard"
 HOOK_MATCHER = (
     "write_file|edit_file|write_to_file|replace_file_content|"
     "multi_replace_file_content|run_command"
 )
 HOOK_TIMEOUT = 10
 
-MANAGED_MANIFEST_REL = ".vibe-core/.managed-files.json"
-MANIFEST_REL = ".vibe-core/manifest.json"
+MANAGED_MANIFEST_REL = ".vibe-core-41/.managed-files.json"
+MANIFEST_REL = ".vibe-core-41/manifest.json"
 AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
@@ -118,7 +118,7 @@ def _load_manifest(project_root: Path) -> dict[str, Any]:
     if not isinstance(rules_raw, dict):
         raise SyncError("manifest field 'rules' must be an object.")
     core_rules = rules_raw.get("core", ["*"])
-    project_rules = rules_raw.get("project", [".vibe-core/rules/*.md"])
+    project_rules = rules_raw.get("project", [".vibe-core-41/rules/*.md"])
     if not _is_str_list(core_rules):
         raise SyncError("manifest field 'rules.core' must be a list of strings.")
     if not _is_str_list(project_rules):
@@ -237,11 +237,11 @@ def _build_agents_md(
         project_body = (
             preserved
             if preserved is not None
-            else "<!-- 프로젝트 전용 규칙을 이 영역에 작성하거나 .vibe-core/rules/*.md에 추가하세요. -->"
+            else "<!-- 프로젝트 전용 규칙을 이 영역에 작성하거나 .vibe-core-41/rules/*.md에 추가하세요. -->"
         )
     else:
         project_body = (
-            "<!-- 프로젝트 전용 규칙을 이 영역에 작성하거나 .vibe-core/rules/*.md에 추가하세요. -->"
+            "<!-- 프로젝트 전용 규칙을 이 영역에 작성하거나 .vibe-core-41/rules/*.md에 추가하세요. -->"
         )
 
     doc = (
@@ -561,7 +561,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "--apply",
         action="store_true",
-        help="Apply planned changes and update .vibe-core/.managed-files.json.",
+        help="Apply planned changes and update .vibe-core-41/.managed-files.json.",
     )
     mode_group.add_argument(
         "--check",
@@ -620,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
             os_override=args.target_os,
         )
     except SyncError as exc:
-        sys.stderr.write(f"[vibe-core sync] ERROR: {exc}\n")
+        sys.stderr.write(f"[vibe-core-41 sync] ERROR: {exc}\n")
         return 2
 
 

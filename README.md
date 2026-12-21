@@ -4,13 +4,13 @@
 
 ## 다른 프로젝트에 최초 도입하기 (에이전트용)
 
-아직 `vibe-core`가 없는 프로젝트(로컬 또는 클라우드)에서 사용자가 `https://github.com/iruka41/vibe-core-41` 주소를 주며 "도입해 줘"라고 요청하면 아래 3단계 표준 절차를 순서대로 실행합니다.
+아직 `vibe-core-41`이 없는 프로젝트(로컬 또는 클라우드)에서 사용자가 `https://github.com/iruka41/vibe-core-41` 주소를 주며 "도입해 줘"라고 요청하면 아래 3단계 표준 절차를 순서대로 실행합니다.
 
 1. **임시 클론 및 매니페스트 준비**: 임시 폴더에 저장소를 얕게 클론합니다.
    ```bash
    git clone --depth 1 https://github.com/iruka41/vibe-core-41.git <임시폴더>
    ```
-   대상 프로젝트에 `.vibe-core/manifest.json`이 없으면 아래 최소 내용으로 생성합니다(`hook_mode: "copy"`, `source_repo` 포함).
+   대상 프로젝트에 `.vibe-core-41/manifest.json`이 없으면 아래 최소 내용으로 생성합니다(`hook_mode: "copy"`, `source_repo` 포함).
    ```json
    {
      "schema_version": 1,
@@ -18,7 +18,7 @@
      "harness_dir": ".harness",
      "hook_mode": "copy",
      "source_repo": "https://github.com/iruka41/vibe-core-41.git",
-     "rules": { "core": ["*"], "project": [".vibe-core/rules/*.md"] },
+     "rules": { "core": ["*"], "project": [".vibe-core-41/rules/*.md"] },
      "skills": { "core": ["*"] },
      "hooks": { "enabled": true }
    }
@@ -29,11 +29,11 @@
    ```
 3. **임시 폴더 삭제 및 검증**: 임시 폴더를 삭제한 뒤, 프로젝트 내부에 복사된 갱신 도구로 메타데이터 기록 및 `--check` 통과를 확인합니다.
    ```bash
-   python .agents/tools/vibe_core_update.py --project . --apply
-   python .agents/tools/vibe_core_update.py --project . --check
+   python .agents/tools/vibe_core_41_update.py --project . --apply
+   python .agents/tools/vibe_core_41_update.py --project . --check
    ```
 
-> 비공개 저장소 접근 안내: `git clone` 또는 `vibe_core_update.py`가 인증 오류로 실패하면 로컬 환경은 Git 인증(자격 증명 관리자/SSH/토큰)을 확인하고, 클라우드 환경은 `iruka41/vibe-core-41` 읽기 권한을 먼저 연결해야 합니다.
+> 비공개 저장소 접근 안내: `git clone` 또는 `vibe_core_41_update.py`가 인증 오류로 실패하면 로컬 환경은 Git 인증(자격 증명 관리자/SSH/토큰)을 확인하고, 클라우드 환경은 `iruka41/vibe-core-41` 읽기 권한을 먼저 연결해야 합니다.
 
 ## 디렉터리 구조
 
@@ -42,19 +42,19 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.1.1
+├── VERSION                         # 0.2.0
 ├── core/
 │   ├── rules/
-│   │   ├── 00-canary.md            # "vibe-core 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
+│   │   ├── 00-canary.md            # "vibe-core-41 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
 │   │   └── 10-anti-ai-slop.md      # 범용 안티-AI-슬롭 디자인 가드레일 규칙
 │   ├── skills/
-│   │   ├── code-map/
+│   │   ├── vibe-core-41-code-map/
 │   │   │   └── SKILL.md            # 코드 지도·시각화·역의존 영향 분석 안내 스킬
-│   │   ├── design-lint/
+│   │   ├── vibe-core-41-design-lint/
 │   │   │   └── SKILL.md            # UI 작성·수정 후 design_lint.py 점검 안내 스킬
-│   │   ├── vibe-core-ping/
+│   │   ├── vibe-core-41-ping/
 │   │   │   └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
-│   │   └── vibe-core-update/
+│   │   └── vibe-core-41-update/
 │   │       └── SKILL.md            # 원격 하네스 갱신(--dry-run/--apply/--check) 안내 스킬
 │   ├── hooks/
 │   │   ├── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
@@ -62,20 +62,21 @@ vibe-core-41/
 │   └── tools/
 │       ├── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
 │       ├── design_lint.py          # 표준 라이브러리 안티-AI-슬롭 정적 점검 CLI
-│       └── vibe_core_update.py     # 원격 Git Pull 기반 하네스 갱신 CLI
+│       └── vibe_core_41_update.py  # 원격 Git Pull 기반 하네스 갱신 CLI
 ├── adapters/
 │   └── sync.py                     # 규칙·스킬·훅·도구 동기화 CLI (--dry-run / --apply / --check)
 └── tests/
     ├── test_code_map.py            # unittest: 파싱·초과 줄·순환 의존·역추적·HTML/MD 생성 검증
     ├── test_design_lint.py         # unittest: 11개 규칙 탐지·오탐 방지·baseline·--changed 검증
     ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
-    ├── test_sync.py                # unittest: sync.py 모드·소유권·OS별 hooks.json 검증
-    └── test_vibe_core_update.py    # unittest: 원격 갱신·태그/커밋·메타데이터 보존·에러 처리 검증
+    ├── test_naming_consistency.py  # unittest: 저장소 전역 옛 식별자 0건 및 명칭 통일 검증
+    ├── test_sync.py                # unittest: sync.py 모드·소유권·OS 무관 hooks.json 검증
+    └── test_vibe_core_41_update.py # unittest: 원격 갱신·태그/커밋·메타데이터 보존·에러 처리 검증
 ```
 
 ## 대상 프로젝트 설정 예시
 
-### `.vibe-core/manifest.json` (필수)
+### `.vibe-core-41/manifest.json` (필수)
 
 ```json
 {
@@ -85,7 +86,7 @@ vibe-core-41/
   "hook_mode": "relative",
   "rules": {
     "core": ["*"],
-    "project": [".vibe-core/rules/*.md"]
+    "project": [".vibe-core-41/rules/*.md"]
   },
   "skills": {
     "core": ["*"]
@@ -98,11 +99,11 @@ vibe-core-41/
 
 - `hook_mode`:
   - `"relative"`(기본): `.agents/` 기준으로 `"../<harness_dir>/core/hooks/run-hook.cmd" ../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`, `.agents/hooks/run-hook.cmd`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_update.py`)를 복사하고 훅은 `"./hooks/run-hook.cmd" ./hooks/guard_engine.py`를 호출합니다.
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`, `.agents/hooks/run-hook.cmd`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_41_update.py`)를 복사하고 훅은 `"./hooks/run-hook.cmd" ./hooks/guard_engine.py`를 호출합니다.
 
-### `.vibe-core/policy.json` (선택)
+### `.vibe-core-41/policy.json` (선택)
 
-`guard_engine.py`가 기본 내장 규칙(`.vibe-core-protected.txt` 쓰기 `deny`, `git push` 실행 `force_ask`)에 동적으로 결합합니다.
+`guard_engine.py`가 기본 내장 규칙(`.vibe-core-41-protected.txt` 쓰기 `deny`, `git push` 실행 `force_ask`)에 동적으로 결합합니다.
 
 ```json
 {
@@ -119,7 +120,7 @@ vibe-core-41/
 
 ## `guard_engine.py` 호환 프로토콜 (`native` / `portable`)
 
-`core/hooks/guard_engine.py`는 내장 규칙과 `.vibe-core/policy.json` 판단 로직을 공통으로 쓰며 `stdin` JSON 구조로 프로토콜을 자동 판별합니다.
+`core/hooks/guard_engine.py`는 내장 규칙과 `.vibe-core-41/policy.json` 판단 로직을 공통으로 쓰며 `stdin` JSON 구조로 프로토콜을 자동 판별합니다.
 
 - **감지 기준**: `hook_event_name` 키가 있으면 `portable`(Agent Plugins 1.1), 없으면 `native`(Antigravity) 모드로 동작합니다.
 - **입력 해석**: `tool_profile` 객체가 있으면 우선 해석하며(`file.modify`: `input.operations`의 `path`/`from`/`to` 전체 검사, `shell`: `input.command` 검사, 그 외 프로필은 통과), 없으면 기존 `toolCall`/`tool_name` + `args`/`tool_input` 경로로 폴백합니다. 워크스페이스 경로는 `workspacePaths`와 `workspace_paths`를 모두 지원합니다.
@@ -129,11 +130,11 @@ vibe-core-41/
 
 ## `code_map.py` 코드 지도·영향 분석
 
-`core/tools/code_map.py`는 외부 패키지 없이 Python 표준 라이브러리만으로 `.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs` 파일의 구조·의존성을 분석합니다. `code-map` 스킬(`core/skills/code-map/SKILL.md`)은 `.agents/tools/code_map.py`를 우선 사용하고, 없으면 `../.harness/core/tools/code_map.py`(또는 `.harness/core/tools/code_map.py`)를 실행해 결과를 근거로 답합니다.
+`core/tools/code_map.py`는 외부 패키지 없이 Python 표준 라이브러리만으로 `.py`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs` 파일의 구조·의존성을 분석합니다. `vibe-core-41-code-map` 스킬(`core/skills/vibe-core-41-code-map/SKILL.md`)은 `.agents/tools/code_map.py`를 우선 사용하고, 없으면 `../.harness/core/tools/code_map.py`(또는 `.harness/core/tools/code_map.py`)를 실행해 결과를 근거로 답합니다.
 
 ```bash
-# 전체 코드 지도 생성 (.vibe-core/map/code-map.json, CODE_MAP.md, code-map.html)
-python core/tools/code_map.py --project . --out-dir .vibe-core/map --max-lines 700
+# 전체 코드 지도 생성 (.vibe-core-41/map/code-map.json, CODE_MAP.md, code-map.html)
+python core/tools/code_map.py --project . --out-dir .vibe-core-41/map --max-lines 700
 
 # 리팩토링 전 1차/2차 역의존 영향 분석 (파일 미생성)
 python core/tools/code_map.py --project . --impact path/to/file.py
@@ -145,7 +146,7 @@ python core/tools/code_map.py --project . --impact path/to/file.py
 
 ## `design_lint.py` 안티-AI-슬롭 가드레일
 
-특정 테마·색상·`DESIGN.md`에 종속되지 않는 범용 가드레일입니다. `core/rules/10-anti-ai-slop.md`는 항상 프로젝트 기존 디자인 토큰·문서와 사용자 요청을 최우선으로 따르며, `core/tools/design_lint.py`는 외부 패키지·Node 의존성 없이 `python -S`와 UTF-8 BOM(`utf-8-sig`) 환경에서 동작합니다. `design-lint` 스킬(`core/skills/design-lint/SKILL.md`)은 UI 작성·수정 직후 점검 명령 실행을 안내합니다.
+특정 테마·색상·`DESIGN.md`에 종속되지 않는 범용 가드레일입니다. `core/rules/10-anti-ai-slop.md`는 항상 프로젝트 기존 디자인 토큰·문서와 사용자 요청을 최우선으로 따르며, `core/tools/design_lint.py`는 외부 패키지·Node 의존성 없이 `python -S`와 UTF-8 BOM(`utf-8-sig`) 환경에서 동작합니다. `vibe-core-41-design-lint` 스킬(`core/skills/vibe-core-41-design-lint/SKILL.md`)은 UI 작성·수정 직후 점검 명령 실행을 안내합니다.
 
 ```bash
 # 변경된 UI 파일만 점검 (기본 경고 전용, exit 0)
@@ -157,13 +158,13 @@ python core/tools/design_lint.py --project . --changed --json
 python core/tools/design_lint.py --project . --changed --strict
 
 # 기준선 저장 및 신규 경고만 보고
-python core/tools/design_lint.py --project . --write-baseline .vibe-core/design-lint-baseline.json
-python core/tools/design_lint.py --project . --baseline .vibe-core/design-lint-baseline.json
+python core/tools/design_lint.py --project . --write-baseline .vibe-core-41/design-lint-baseline.json
+python core/tools/design_lint.py --project . --baseline .vibe-core-41/design-lint-baseline.json
 ```
 
 - **대상 확장자**: `.html`, `.css`, `.scss`, `.jsx`, `.tsx`, `.vue`, `.svelte` (무시 폴더 제외).
 - **탐지 규칙 (11종)**: `transition-all`, `gradient-text`, `purple-gradient`, `neon-glow`, `decorative-radial`, `uppercase-eyebrow`, `emoji-as-icon`, `outline-none-no-focus`, `button-arrow`, `middledot-chain`, `card-side-stripe`.
-- 프로젝트별 예외는 `.vibe-core/policy.json`의 선택적 `design_lint`(`ignore_rules`, `ignore_paths`)로 지정합니다.
+- 프로젝트별 예외는 `.vibe-core-41/policy.json`의 선택적 `design_lint`(`ignore_rules`, `ignore_paths`)로 지정합니다.
 
 ## `adapters/sync.py` 사용법
 
@@ -173,7 +174,7 @@ Windows에서는 `python`, macOS/Linux에서는 `python3`를 사용합니다.
 # 변경 예정 항목 미리보기 (기본 모드, 파일 미수정)
 python adapters/sync.py --project /path/to/project --dry-run
 
-# 실제 적용 및 .vibe-core/.managed-files.json 기록
+# 실제 적용 및 .vibe-core-41/.managed-files.json 기록
 python adapters/sync.py --project /path/to/project --apply
 
 # 드리프트 검사 (최신이면 exit 0, 변경/잔여 관리 파일 있으면 exit 1)
@@ -183,8 +184,8 @@ python adapters/sync.py --project /path/to/project --check
 python adapters/sync.py --project /path/to/project --apply --hook-mode copy
 ```
 
-- `AGENTS.md`는 마커(`<!-- vibe-core:core-rules:start/end -->`, `<!-- vibe-core:project-rules:start/end -->`)로 중앙 영역과 프로젝트 영역을 구분합니다.
-- `.vibe-core/.managed-files.json`에 기록된 파일만 관리·정리하며 기존 프로젝트 스킬과 커스텀 `hooks.json` 키는 건드리지 않습니다.
+- `AGENTS.md`는 마커(`<!-- vibe-core-41:core-rules:start/end -->`, `<!-- vibe-core-41:project-rules:start/end -->`)로 중앙 영역과 프로젝트 영역을 구분합니다.
+- `.vibe-core-41/.managed-files.json`에 기록된 파일만 관리·정리하며 기존 프로젝트 스킬과 커스텀 `hooks.json` 키는 건드리지 않습니다.
 - 비관리 기존 파일이 중앙 스킬·훅·도구 복사 경로(`.agents/skills/`, `.agents/hooks/`, `.agents/tools/`)와 충돌하면 덮어쓰지 않고 종료 코드 `2`로 중단합니다.
 - OS에 관계없이 폴리글롯 래퍼(`run-hook.cmd`)를 호출하는 동일한 `.agents/hooks.json`을 생성합니다. (`--os` 옵션은 CLI 하위 호환용으로 유지되며 POSIX `copy` 모드에서는 `.agents/hooks/run-hook.cmd`에 실행 권한 `0o755`를 자동 부여합니다.)
 
@@ -206,9 +207,9 @@ python3 -m unittest discover -s tests -v
 
 ## 다음 단계: 테스트 프로젝트 4가지 실증 확인
 
-임시 테스트 프로젝트에 `.vibe-core/manifest.json`을 준비하고 `sync.py --apply`를 실행한 뒤 아래 4가지를 확인합니다.
+임시 테스트 프로젝트에 `.vibe-core-41/manifest.json`을 준비하고 `sync.py --apply`를 실행한 뒤 아래 4가지를 확인합니다.
 
-1. **Rule 카나리**: 에이전트에 `"vibe-core 확인"` 입력 → 응답 첫 줄 `[VIBE-CORE-41-RULE-OK]` 확인
-2. **Skill 카나리**: `"vibe-core-ping 스킬 호출"` 입력 → `[VIBE-CORE-41-SKILL-OK]` 출력 확인
-3. **Hook `deny`**: `.vibe-core-protected.txt` 수정 시도 → `PreToolUse` 차단(`deny`) 확인
+1. **Rule 카나리**: 에이전트에 `"vibe-core-41 확인"` 입력 → 응답 첫 줄 `[VIBE-CORE-41-RULE-OK]` 확인
+2. **Skill 카나리**: `"vibe-core-41-ping 스킬 호출"` 입력 → `[VIBE-CORE-41-SKILL-OK]` 출력 확인
+3. **Hook `deny`**: `.vibe-core-41-protected.txt` 수정 시도 → `PreToolUse` 차단(`deny`) 확인
 4. **Hook `force_ask`**: `git push` 실행 시도 → 강제 확인 프롬프트(`force_ask`) 확인

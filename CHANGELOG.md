@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-22
+
+- **Breaking Change**: 메타 폴더 `.vibe-core/` → `.vibe-core-41/`(`manifest.json`, `.managed-files.json`, `policy.json`, `rules/*.md`, `map/`, `design-lint-baseline.json`) 및 매니페스트 버전 키 `vibe_core_version` → `vibe_core_41_version` 전면 통일
+- 내부 스킬 4종(`vibe-core-41-code-map`, `vibe-core-41-design-lint`, `vibe-core-41-ping`, `vibe-core-41-update`), 원격 갱신 도구(`core/tools/vibe_core_41_update.py`), 테스트(`tests/test_vibe_core_41_update.py`) 명칭 통일
+- 훅 키(`vibe-core-41-guard`), 관리 마커(`<!-- vibe-core-41:... -->`), 내장 보호파일(`.vibe-core-41-protected.txt`), 로그 접두어·임시폴더·카나리 호출어(`"vibe-core-41 확인"`) 통일 및 잔존 옛 식별자 자동 감사 테스트(`tests/test_naming_consistency.py`) 추가
+
 ## [0.1.2] - 2026-12-22
 
 - Python 3.9 호환성 수정: 테스트 코드의 Python 3.10+ 전용 `Path.write_text(..., newline=...)` 호출을 `Path.open("w", encoding=..., newline="\n")`으로 교체하고 전체 `.py` 파일의 Python 3.9 문법·표준 라이브러리 호환성 점검 완료

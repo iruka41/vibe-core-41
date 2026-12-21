@@ -2,7 +2,7 @@
 
 Reads a single JSON payload from stdin, auto-detects the protocol (`portable`
 when `hook_event_name` is present, otherwise Antigravity `native`), merges
-built-in safety rules with an optional project `.vibe-core/policy.json`, and
+built-in safety rules with an optional project `.vibe-core-41/policy.json`, and
 emits protocol-specific output on stdout. Always exits 0 and fails open on
 malformed input (with a stderr warning).
 """
@@ -29,7 +29,7 @@ FILE_WRITE_TOOLS = frozenset(
 COMMAND_TOOLS = frozenset({"run_command"})
 AGENT_DIR_NAMES = frozenset({".agents", ".agent", "_agents", "_agent"})
 
-BUILTIN_PROTECTED_PATHS = (".vibe-core-protected.txt",)
+BUILTIN_PROTECTED_PATHS = (".vibe-core-41-protected.txt",)
 BUILTIN_GIT_PUSH_RE = re.compile(
     r"(?<!\w)git(?:\s+(?:-[A-Za-z]\s+\S+|--[a-zA-Z0-9-]+(?:=\S+)?))*\s+push(?!\w)",
     re.IGNORECASE,
@@ -96,7 +96,7 @@ def format_output(result: dict[str, str], protocol: str) -> str | None:
 
 
 def _warn(message: str) -> None:
-    sys.stderr.write(f"[vibe-core guard_engine] {message}\n")
+    sys.stderr.write(f"[vibe-core-41 guard_engine] {message}\n")
     sys.stderr.flush()
 
 
@@ -180,7 +180,7 @@ def _first_non_empty_str(mapping: dict[str, Any], keys: tuple[str, ...]) -> str:
 def _find_policy_ancestor(start: Path) -> Path | None:
     candidate = start
     for current in (candidate, *candidate.parents):
-        if (current / ".vibe-core" / "policy.json").is_file():
+        if (current / ".vibe-core-41" / "policy.json").is_file():
             return current
     return None
 
@@ -197,7 +197,7 @@ def resolve_project_root(payload: dict[str, Any]) -> Path:
                 continue
             path = Path(entry)
             if path.is_dir():
-                if (path / ".vibe-core" / "policy.json").is_file():
+                if (path / ".vibe-core-41" / "policy.json").is_file():
                     return path
                 existing_dirs.append(path)
         if existing_dirs:
@@ -213,7 +213,7 @@ def resolve_project_root(payload: dict[str, Any]) -> Path:
             return cwd_path
 
     proc_cwd = Path.cwd()
-    if proc_cwd.name in AGENT_DIR_NAMES and (proc_cwd.parent / ".vibe-core").is_dir():
+    if proc_cwd.name in AGENT_DIR_NAMES and (proc_cwd.parent / ".vibe-core-41").is_dir():
         return proc_cwd.parent
     found = _find_policy_ancestor(proc_cwd)
     if found is not None:
@@ -237,7 +237,7 @@ def _coerce_str_list(policy: dict[str, Any], *keys: str) -> list[str]:
 
 
 def load_policy(project_root: Path | None) -> dict[str, list[str]]:
-    """Load optional `.vibe-core/policy.json` from project_root."""
+    """Load optional `.vibe-core-41/policy.json` from project_root."""
     empty: dict[str, list[str]] = {
         "protected_paths": [],
         "deny_commands": [],
@@ -247,7 +247,7 @@ def load_policy(project_root: Path | None) -> dict[str, list[str]]:
     if project_root is None:
         return empty
 
-    policy_path = project_root / ".vibe-core" / "policy.json"
+    policy_path = project_root / ".vibe-core-41" / "policy.json"
     if not policy_path.is_file():
         return empty
 
@@ -365,7 +365,7 @@ def evaluate_tool_call(
                 return {
                     "decision": "deny",
                     "reason": (
-                        f"Blocked by .vibe-core/policy.json: "
+                        f"Blocked by .vibe-core-41/policy.json: "
                         f"'{target_path}' matches protected path '{pattern}'."
                     ),
                 }
@@ -376,7 +376,7 @@ def evaluate_tool_call(
                 return {
                     "decision": "deny",
                     "reason": (
-                        f"Blocked by .vibe-core/policy.json: "
+                        f"Blocked by .vibe-core-41/policy.json: "
                         f"command matches denied rule '{raw_cmd}'."
                     ),
                 }
@@ -393,7 +393,7 @@ def evaluate_tool_call(
                 return {
                     "decision": "force_ask",
                     "reason": (
-                        f"Confirmation required by .vibe-core/policy.json: "
+                        f"Confirmation required by .vibe-core-41/policy.json: "
                         f"command matches force_ask rule '{raw_cmd}'."
                     ),
                 }
@@ -402,7 +402,7 @@ def evaluate_tool_call(
                 return {
                     "decision": "ask",
                     "reason": (
-                        f"Confirmation required by .vibe-core/policy.json: "
+                        f"Confirmation required by .vibe-core-41/policy.json: "
                         f"command matches ask rule '{raw_cmd}'."
                     ),
                 }

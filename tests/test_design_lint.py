@@ -136,7 +136,7 @@ class DesignLintTests(unittest.TestCase):
     def test_utf8_bom_and_policy_exceptions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_path = root / ".vibe-core" / "policy.json"
+            policy_path = root / ".vibe-core-41" / "policy.json"
             policy_path.parent.mkdir(parents=True)
             policy_path.write_text(
                 json.dumps(
@@ -177,7 +177,7 @@ class DesignLintTests(unittest.TestCase):
             ui_file = root / "App.tsx"
             _write_text(ui_file, "<div className='transition-all'>a</div>\n")
 
-            baseline = root / ".vibe-core" / "design-lint-baseline.json"
+            baseline = root / ".vibe-core-41" / "design-lint-baseline.json"
             proc_write = _run_lint("--project", str(root), "--write-baseline", str(baseline))
             self.assertEqual(proc_write.returncode, 0, msg=proc_write.stderr.decode("utf-8"))
             self.assertTrue(baseline.is_file())

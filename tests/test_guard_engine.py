@@ -54,11 +54,11 @@ class GuardEngineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cases = [
-                ("write_file", ".vibe-core-protected.txt"),
-                ("edit_file", ".vibe-core-protected.txt"),
-                ("write_file", r"C:\repo\dir\..\.vibe-core-protected.txt"),
-                ("edit_file", "/workspace/project/.vibe-core-protected.txt"),
-                ("write_file", "sub/../.vibe-core-protected.txt"),
+                ("write_file", ".vibe-core-41-protected.txt"),
+                ("edit_file", ".vibe-core-41-protected.txt"),
+                ("write_file", r"C:\repo\dir\..\.vibe-core-41-protected.txt"),
+                ("edit_file", "/workspace/project/.vibe-core-41-protected.txt"),
+                ("write_file", "sub/../.vibe-core-41-protected.txt"),
             ]
             for tool_name, target_path in cases:
                 with self.subTest(tool=tool_name, path=target_path):
@@ -110,7 +110,7 @@ class GuardEngineTests(unittest.TestCase):
     def test_policy_json_dynamic_merge_workspace_and_agents_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_dir = root / ".vibe-core"
+            policy_dir = root / ".vibe-core-41"
             policy_dir.mkdir(parents=True)
             (policy_dir / "policy.json").write_text(
                 json.dumps(
@@ -132,7 +132,7 @@ class GuardEngineTests(unittest.TestCase):
                     "workspacePaths": [str(root)],
                     "toolCall": {
                         "name": "write_file",
-                        "args": {"Path": ".vibe-core-protected.txt"},
+                        "args": {"Path": ".vibe-core-41-protected.txt"},
                     },
                 }
             )
@@ -183,7 +183,7 @@ class GuardEngineTests(unittest.TestCase):
             )
             self.assertEqual(res_ask["decision"], "ask")
 
-            # Subprocess executed from .agents/ without workspacePaths resolves parent .vibe-core/policy.json.
+            # Subprocess executed from .agents/ without workspacePaths resolves parent .vibe-core-41/policy.json.
             payload_no_ws = json.dumps(
                 {"toolCall": {"name": "write_file", "args": {"Path": "secrets/db.env"}}}
             )
@@ -200,7 +200,7 @@ class GuardEngineTests(unittest.TestCase):
     def test_malformed_policy_json_warns_and_keeps_builtin_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_dir = root / ".vibe-core"
+            policy_dir = root / ".vibe-core-41"
             policy_dir.mkdir(parents=True)
             (policy_dir / "policy.json").write_text("{broken json", encoding="utf-8")
 
@@ -209,7 +209,7 @@ class GuardEngineTests(unittest.TestCase):
                     "workspacePaths": [str(root)],
                     "toolCall": {
                         "name": "edit_file",
-                        "args": {"Path": ".vibe-core-protected.txt"},
+                        "args": {"Path": ".vibe-core-41-protected.txt"},
                     },
                 }
             )
@@ -234,7 +234,7 @@ class GuardEngineTests(unittest.TestCase):
     def test_utf8_bom_stdin_and_policy_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_dir = root / ".vibe-core"
+            policy_dir = root / ".vibe-core-41"
             policy_dir.mkdir(parents=True)
             policy_path = policy_dir / "policy.json"
             policy_path.write_text(
@@ -264,7 +264,7 @@ class GuardEngineTests(unittest.TestCase):
     def test_portable_file_modify_operations_deny_and_allow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_dir = root / ".vibe-core"
+            policy_dir = root / ".vibe-core-41"
             policy_dir.mkdir(parents=True)
             (policy_dir / "policy.json").write_text(
                 json.dumps({"protected_paths": ["secrets/*.env"]}),
@@ -272,16 +272,16 @@ class GuardEngineTests(unittest.TestCase):
             )
 
             deny_cases = [
-                ("write", [{"op": "write", "path": ".vibe-core-protected.txt"}]),
+                ("write", [{"op": "write", "path": ".vibe-core-41-protected.txt"}]),
                 ("edit", [{"op": "edit", "path": "secrets/app.env"}]),
-                ("delete", [{"op": "delete", "path": ".vibe-core-protected.txt"}]),
+                ("delete", [{"op": "delete", "path": ".vibe-core-41-protected.txt"}]),
                 (
                     "move_from",
-                    [{"op": "move", "from": ".vibe-core-protected.txt", "to": "tmp/renamed.txt"}],
+                    [{"op": "move", "from": ".vibe-core-41-protected.txt", "to": "tmp/renamed.txt"}],
                 ),
                 (
                     "move_to",
-                    [{"op": "move", "from": "src/note.txt", "to": ".vibe-core-protected.txt"}],
+                    [{"op": "move", "from": "src/note.txt", "to": ".vibe-core-41-protected.txt"}],
                 ),
                 (
                     "multi_op_one_protected",
@@ -326,7 +326,7 @@ class GuardEngineTests(unittest.TestCase):
     def test_portable_shell_deny_force_ask_ask_and_allow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            policy_dir = root / ".vibe-core"
+            policy_dir = root / ".vibe-core-41"
             policy_dir.mkdir(parents=True)
             (policy_dir / "policy.json").write_text(
                 json.dumps(
@@ -386,7 +386,7 @@ class GuardEngineTests(unittest.TestCase):
                     "hook_event_name": "pre_tool_use",
                     "workspace_paths": [str(root)],
                     "tool_name": "write_file",
-                    "tool_input": {"path": ".vibe-core-protected.txt"},
+                    "tool_input": {"path": ".vibe-core-41-protected.txt"},
                 }
             )
             proc_deny = self._run_cli(payload_deny)
@@ -414,7 +414,7 @@ class GuardEngineTests(unittest.TestCase):
                     "workspace_paths": [str(root)],
                     "tool_profile": {
                         "name": "file.read",
-                        "input": {"path": ".vibe-core-protected.txt"},
+                        "input": {"path": ".vibe-core-41-protected.txt"},
                     },
                 }
             )

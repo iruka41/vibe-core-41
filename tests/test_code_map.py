@@ -78,7 +78,7 @@ class CodeMapTests(unittest.TestCase):
                 "node_modules/lib/index.js",
                 ".venv/lib/mod.py",
                 ".agents/tools/skip.py",
-                ".vibe-core/internal.py",
+                ".vibe-core-41/internal.py",
                 "__pycache__/cached.py",
                 "dist/bundle.js",
                 ".next/chunk.js",
@@ -88,7 +88,7 @@ class CodeMapTests(unittest.TestCase):
             proc = _run_code_map("--project", str(root), use_s=True)
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
 
-            data = json.loads((root / ".vibe-core" / "map" / "code-map.json").read_text(encoding="utf-8"))
+            data = json.loads((root / ".vibe-core-41" / "map" / "code-map.json").read_text(encoding="utf-8"))
             nodes = {node["path"]: node for node in data["nodes"]}
             self.assertEqual(
                 sorted(nodes.keys()),
@@ -132,7 +132,7 @@ class CodeMapTests(unittest.TestCase):
             proc = _run_code_map("--project", str(root))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
 
-            data = json.loads((root / ".vibe-core" / "map" / "code-map.json").read_text(encoding="utf-8"))
+            data = json.loads((root / ".vibe-core-41" / "map" / "code-map.json").read_text(encoding="utf-8"))
             self.assertEqual(data["summary"]["oversized_count"], 1)
             self.assertEqual(data["warnings"]["oversized_files"], [{"path": "big.py", "lines": 701}])
             self.assertEqual(
@@ -177,7 +177,7 @@ class CodeMapTests(unittest.TestCase):
             self.assertIn("- app/cli.py", out)
             self.assertNotIn("app/isolated.py", out)
             # --impact must not write output files.
-            self.assertFalse((root / ".vibe-core" / "map").exists())
+            self.assertFalse((root / ".vibe-core-41" / "map").exists())
 
             proc_missing = _run_code_map("--project", str(root), "--impact", "nope.py")
             self.assertEqual(proc_missing.returncode, 2)
@@ -193,7 +193,7 @@ class CodeMapTests(unittest.TestCase):
             proc = _run_code_map("--project", str(root))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
 
-            out_dir = root / ".vibe-core" / "map"
+            out_dir = root / ".vibe-core-41" / "map"
             md_path = out_dir / "CODE_MAP.md"
             html_path = out_dir / "code-map.html"
             json_path = out_dir / "code-map.json"
@@ -262,7 +262,7 @@ class CodeMapTests(unittest.TestCase):
 
             proc = _run_code_map("--project", str(root))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
-            html_text = (root / ".vibe-core" / "map" / "code-map.html").read_text(encoding="utf-8")
+            html_text = (root / ".vibe-core-41" / "map" / "code-map.html").read_text(encoding="utf-8")
             match = re.search(
                 r'<script id="code-map-data" type="application/json">(.*?)</script>',
                 html_text,
@@ -283,7 +283,7 @@ class CodeMapTests(unittest.TestCase):
 
             proc = _run_code_map("--project", str(root))
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
-            data = json.loads((root / ".vibe-core" / "map" / "code-map.json").read_text(encoding="utf-8"))
+            data = json.loads((root / ".vibe-core-41" / "map" / "code-map.json").read_text(encoding="utf-8"))
             nodes = {n["path"]: n for n in data["nodes"]}
             self.assertEqual(nodes["broken.py"]["symbols"], [])
             self.assertEqual(nodes["broken.py"]["imports"], [])

@@ -1,4 +1,4 @@
-"""Offline unit tests for core/tools/vibe_core_update.py."""
+"""Offline unit tests for core/tools/vibe_core_41_update.py."""
 
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-UPDATE_TOOL = REPO_ROOT / "core" / "tools" / "vibe_core_update.py"
+UPDATE_TOOL = REPO_ROOT / "core" / "tools" / "vibe_core_41_update.py"
 
 
 def _load_update_module():
-    spec = importlib.util.spec_from_file_location("vibe_core_update", UPDATE_TOOL)
+    spec = importlib.util.spec_from_file_location("vibe_core_41_update", UPDATE_TOOL)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -87,7 +87,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             _sha_v1, sha_v2 = _init_mock_harness_repo(harness_repo)
 
             project = base / "target"
-            manifest_path = project / ".vibe-core" / "manifest.json"
+            manifest_path = project / ".vibe-core-41" / "manifest.json"
             manifest_path.parent.mkdir(parents=True)
             _write_text(
                 manifest_path,
@@ -98,7 +98,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
                         "harness_dir": ".harness",
                         "hook_mode": "copy",
                         "custom_flag": "keep-me",
-                        "rules": {"core": ["*"], "project": [".vibe-core/rules/*.md"]},
+                        "rules": {"core": ["*"], "project": [".vibe-core-41/rules/*.md"]},
                         "skills": {"core": ["*"]},
                         "hooks": {"enabled": True},
                     },
@@ -121,8 +121,8 @@ class VibeCoreUpdateTests(unittest.TestCase):
                 "--project", str(project), "--repo", str(harness_repo), "--apply", use_s=True
             )
             self.assertEqual(proc_apply.returncode, 0, msg=proc_apply.stderr.decode("utf-8", errors="replace"))
-            self.assertTrue((project / ".agents" / "tools" / "vibe_core_update.py").is_file())
-            self.assertTrue((project / ".agents" / "skills" / "vibe-core-update" / "SKILL.md").is_file())
+            self.assertTrue((project / ".agents" / "tools" / "vibe_core_41_update.py").is_file())
+            self.assertTrue((project / ".agents" / "skills" / "vibe-core-41-update" / "SKILL.md").is_file())
 
             raw_manifest = manifest_path.read_bytes()
             self.assertFalse(raw_manifest.startswith(b"\xef\xbb\xbf"))
@@ -133,7 +133,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             self.assertEqual(updated["source_repo"], str(harness_repo))
             self.assertEqual(updated["source_ref"], "main")
             self.assertEqual(updated["source_commit"], sha_v2)
-            self.assertEqual(updated["vibe_core_version"], "0.2.0-test")
+            self.assertEqual(updated["vibe_core_41_version"], "0.2.0-test")
             self.assertTrue(updated["updated_at_utc"].endswith("Z"))
 
             proc_check_ok = _run_update(
@@ -142,7 +142,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
 
             # Drift causes --check to exit 1.
-            _write_text(project / ".agents" / "skills" / "vibe-core-ping" / "SKILL.md", "tampered\n")
+            _write_text(project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md", "tampered\n")
             proc_check_drift = _run_update(
                 "--project", str(project), "--repo", str(harness_repo), "--check"
             )
@@ -155,7 +155,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             sha_v1, sha_v2 = _init_mock_harness_repo(harness_repo)
 
             project = base / "target"
-            manifest_path = project / ".vibe-core" / "manifest.json"
+            manifest_path = project / ".vibe-core-41" / "manifest.json"
             manifest_path.parent.mkdir(parents=True)
             manifest_path.write_text(
                 json.dumps({"schema_version": 1, "project_name": "ref-test", "hook_mode": "copy"}),
@@ -169,7 +169,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             data_tag = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(data_tag["source_ref"], "v0.1.0")
             self.assertEqual(data_tag["source_commit"], sha_v1)
-            self.assertEqual(data_tag["vibe_core_version"], "0.1.0-test")
+            self.assertEqual(data_tag["vibe_core_41_version"], "0.1.0-test")
 
             proc_sha = _run_update(
                 "--project", str(project), "--repo", str(harness_repo), "--ref", sha_v2, "--apply"
@@ -178,7 +178,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             data_sha = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(data_sha["source_ref"], sha_v2)
             self.assertEqual(data_sha["source_commit"], sha_v2)
-            self.assertEqual(data_sha["vibe_core_version"], "0.2.0-test")
+            self.assertEqual(data_sha["vibe_core_41_version"], "0.2.0-test")
             self.assertIn(sha_v1[:7], proc_sha.stdout.decode("utf-8"))
             self.assertIn(sha_v2[:7], proc_sha.stdout.decode("utf-8"))
 
@@ -189,7 +189,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             _init_mock_harness_repo(harness_repo)
 
             project = base / "target"
-            manifest_path = project / ".vibe-core" / "manifest.json"
+            manifest_path = project / ".vibe-core-41" / "manifest.json"
             manifest_path.parent.mkdir(parents=True)
             manifest_path.write_text(
                 json.dumps(
@@ -205,14 +205,14 @@ class VibeCoreUpdateTests(unittest.TestCase):
             proc = _run_update("--project", str(project), "--apply")
             self.assertEqual(proc.returncode, 0, msg=proc.stderr.decode("utf-8", errors="replace"))
             self.assertIn("hook_mode=copy", proc.stdout.decode("utf-8"))
-            self.assertTrue((project / ".agents" / "tools" / "vibe_core_update.py").is_file())
+            self.assertTrue((project / ".agents" / "tools" / "vibe_core_41_update.py").is_file())
             self.assertTrue((project / ".agents" / "hooks" / "guard_engine.py").is_file())
 
     def test_invalid_repo_fails_cleanly_without_traceback(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             project = base / "target"
-            manifest_path = project / ".vibe-core" / "manifest.json"
+            manifest_path = project / ".vibe-core-41" / "manifest.json"
             manifest_path.parent.mkdir(parents=True)
             manifest_path.write_text(
                 json.dumps({"schema_version": 1, "project_name": "bad-repo", "hook_mode": "copy"}),

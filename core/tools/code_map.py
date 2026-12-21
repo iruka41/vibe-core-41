@@ -39,7 +39,7 @@ IGNORED_DIRS = frozenset(
         ".agent",
         "_agents",
         "_agent",
-        ".vibe-core",
+        ".vibe-core-41",
         ".harness",
         ".mypy_cache",
         ".pytest_cache",
@@ -2093,8 +2093,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--out-dir",
-        default=".vibe-core/map",
-        help="Output directory relative to --project or absolute path (default: .vibe-core/map).",
+        default=".vibe-core-41/map",
+        help="Output directory relative to --project or absolute path (default: .vibe-core-41/map).",
     )
     parser.add_argument(
         "--max-lines",

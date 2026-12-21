@@ -36,7 +36,7 @@ IGNORED_DIRS = frozenset(
         ".agent",
         "_agents",
         "_agent",
-        ".vibe-core",
+        ".vibe-core-41",
         ".harness",
         ".mypy_cache",
         ".pytest_cache",
@@ -294,7 +294,7 @@ def _has_wide_tracking(text: str) -> bool:
 
 
 def _load_policy_exceptions(project_root: Path) -> tuple[set[str], list[str]]:
-    policy_path = project_root / ".vibe-core" / "policy.json"
+    policy_path = project_root / ".vibe-core-41" / "policy.json"
     if not policy_path.is_file():
         return set(), []
     try:

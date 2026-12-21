@@ -3,7 +3,7 @@
 Fetches a central vibe-core-41 repository (default:
 `https://github.com/iruka41/vibe-core-41.git`) into a temporary directory,
 runs the fetched repository's `adapters/sync.py` against the target project,
-records source metadata in `.vibe-core/manifest.json` on `--apply`, and safely
+records source metadata in `.vibe-core-41/manifest.json` on `--apply`, and safely
 cleans up the temporary directory (including read-only `.git` files on Windows).
 """
 
@@ -24,7 +24,7 @@ from typing import Any
 
 DEFAULT_REPO = "https://github.com/iruka41/vibe-core-41.git"
 DEFAULT_REF = "main"
-MANIFEST_REL = ".vibe-core/manifest.json"
+MANIFEST_REL = ".vibe-core-41/manifest.json"
 _COMMIT_HASH_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 
@@ -172,7 +172,7 @@ def _load_raw_manifest(project_root: Path) -> dict[str, Any]:
     if not manifest_path.is_file():
         raise UpdateError(
             f"대상 프로젝트에서 매니페스트를 찾지 못했습니다: {manifest_path}\n"
-            "최초 도입 시 `.vibe-core/manifest.json`을 먼저 생성하세요."
+            "최초 도입 시 `.vibe-core-41/manifest.json`을 먼저 생성하세요."
         )
     try:
         raw = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
@@ -189,14 +189,14 @@ def _write_manifest_metadata(
     source_repo: str,
     source_ref: str,
     source_commit: str,
-    vibe_core_version: str,
+    vibe_core_41_version: str,
 ) -> None:
     manifest_path = project_root / MANIFEST_REL
     raw = _load_raw_manifest(project_root)
     raw["source_repo"] = source_repo
     raw["source_ref"] = source_ref
     raw["source_commit"] = source_commit
-    raw["vibe_core_version"] = vibe_core_version
+    raw["vibe_core_41_version"] = vibe_core_41_version
     raw["updated_at_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     rendered = json.dumps(raw, ensure_ascii=False, indent=2) + "\n"
     with manifest_path.open("wb") as handle:
@@ -255,10 +255,10 @@ def run_update(
             f"manifest.json의 hook_mode 값이 올바르지 않습니다: '{raw_hook_mode}' ('relative' 또는 'copy')"
         )
 
-    prev_version = str(manifest.get("vibe_core_version") or "(none)")
+    prev_version = str(manifest.get("vibe_core_41_version") or "(none)")
     prev_commit = str(manifest.get("source_commit") or "(none)")
 
-    tmp_root = Path(tempfile.mkdtemp(prefix="vibe-core-update-"))
+    tmp_root = Path(tempfile.mkdtemp(prefix="vibe-core-41-update-"))
     clone_dir = tmp_root / "repo"
     try:
         _fetch_harness(repo, ref, clone_dir)
@@ -300,11 +300,11 @@ def run_update(
                 source_repo=repo,
                 source_ref=ref,
                 source_commit=new_commit,
-                vibe_core_version=new_version,
+                vibe_core_41_version=new_version,
             )
 
         summary_lines = [
-            f"[vibe-core-update] mode={mode} hook_mode={hook_mode}",
+            f"[vibe-core-41-update] mode={mode} hook_mode={hook_mode}",
             f"  repo:    {repo} ({ref})",
             f"  version: {prev_version} -> {new_version}",
             f"  commit:  {_short_sha(prev_commit)} -> {_short_sha(new_commit)} ({new_commit})",
@@ -354,7 +354,7 @@ def _build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "--apply",
         action="store_true",
-        help="Apply updates and record source metadata in .vibe-core/manifest.json.",
+        help="Apply updates and record source metadata in .vibe-core-41/manifest.json.",
     )
     return parser
 
@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
             mode=mode,
         )
     except UpdateError as exc:
-        sys.stderr.write(f"[vibe-core-update] ERROR: {exc}\n")
+        sys.stderr.write(f"[vibe-core-41-update] ERROR: {exc}\n")
         sys.stderr.flush()
         return 2
 

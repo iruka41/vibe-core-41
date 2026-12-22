@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-22
+
+- 최소 비용 PostToolUse 자동 점검 훅 `core/hooks/post_check.py`(순수 Python 3.9+ stdlib, `-S` 안전, fail-open) 추가: `.py`(`ast.parse`)·`.json`(`json.loads`) 문법 오류 감지, 코드 파일 줄 수 제한 경고(기본 `700`, `.vibe-core-41/policy.json`의 `post_check.enabled`·`post_check.max_lines` 지원), 고신뢰 비밀키·토큰 9종 탐지(오탐 필터·원문 마스킹), Antigravity(`overwriteResult`)·Grok Build/Portable(`additional_context`) 하네스별 출력 분기
+- `adapters/sync.py` 연동: `.agents/hooks.json`의 `PostToolUse`와 `.cursor/hooks.json`의 `postToolUse` 생성·병합(`timeout: 5`), `copy` 모드 `.agents/hooks/post_check.py` 복사 및 `.vibe-core-41/.managed-files.json` 추적, 기존 사용자 `postToolUse` 훅 보존 및 `hooks.enabled: false` 시 관리 항목만 제거
+- `tests/test_post_check.py` 신규 작성 및 `tests/test_sync.py` PostToolUse/postToolUse·병합·제거·0 drift 검증 추가
+
 ## [0.3.1] - 2026-12-22
 
 - `core/hooks/guard_engine.py`에 그록 빌드(`.cursor/hooks.json`) 어댑터 추가: `--harness`/`--event` CLI 옵션, `write`/`edit`/`strreplace`/`delete` 및 `shell`/`bash` 도구명 인식 확장, `workspace_roots`/`CURSOR_PROJECT_DIR`/최상위 `command` 파싱 보강, `permission` 출력 직렬화(`preToolUse` 확인 필요 시 `deny` 전환, `beforeShellExecution`은 `ask`, 예외 시 `allow` fail-open)

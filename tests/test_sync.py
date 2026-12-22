@@ -181,12 +181,17 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
 
     def test_hooks_json_identical_across_all_oses(self) -> None:
-        for mode, expected_cmd in (
+        for mode, expected_cmd, expected_post_cmd in (
             (
                 "relative",
                 '"../.harness/core/hooks/run-hook.cmd" ../.harness/core/hooks/guard_engine.py',
+                '"../.harness/core/hooks/run-hook.cmd" ../.harness/core/hooks/post_check.py',
             ),
-            ("copy", '"./hooks/run-hook.cmd" ./hooks/guard_engine.py'),
+            (
+                "copy",
+                '"./hooks/run-hook.cmd" ./hooks/guard_engine.py',
+                '"./hooks/run-hook.cmd" ./hooks/post_check.py',
+            ),
         ):
             with self.subTest(hook_mode=mode), tempfile.TemporaryDirectory() as tmp:
                 project = Path(tmp)
@@ -203,6 +208,13 @@ class SyncAdapterTests(unittest.TestCase):
                     hooks = json.loads(raw_by_os[target_os].decode("utf-8"))
                     cmd = hooks["vibe-core-41-guard"]["PreToolUse"][0]["hooks"][0]["command"]
                     self.assertEqual(cmd, expected_cmd)
+                    post_block = hooks["vibe-core-41-guard"]["PostToolUse"][0]
+                    self.assertEqual(
+                        post_block["matcher"],
+                        "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+                    )
+                    self.assertEqual(post_block["hooks"][0]["command"], expected_post_cmd)
+                    self.assertEqual(post_block["hooks"][0]["timeout"], 5)
 
                 self.assertEqual(raw_by_os["windows"], raw_by_os["darwin"])
                 self.assertEqual(raw_by_os["darwin"], raw_by_os["linux"])
@@ -216,15 +228,21 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(proc_copy.returncode, 0, msg=proc_copy.stderr.decode("utf-8"))
 
             copied_hook = project / ".agents" / "hooks" / "guard_engine.py"
+            copied_post_check = project / ".agents" / "hooks" / "post_check.py"
             copied_wrapper = project / ".agents" / "hooks" / "run-hook.cmd"
             copied_tool = project / ".agents" / "tools" / "code_map.py"
             copied_lint = project / ".agents" / "tools" / "design_lint.py"
             copied_update = project / ".agents" / "tools" / "vibe_core_41_update.py"
             self.assertTrue(copied_hook.is_file())
+            self.assertTrue(copied_post_check.is_file())
             self.assertTrue(copied_wrapper.is_file())
             self.assertTrue(copied_tool.is_file())
             self.assertTrue(copied_lint.is_file())
             self.assertTrue(copied_update.is_file())
+
+            post_bytes = copied_post_check.read_bytes()
+            self.assertFalse(post_bytes.startswith(b"\xef\xbb\xbf"))
+            self.assertNotIn(b"\r", post_bytes)
 
             wrapper_bytes = copied_wrapper.read_bytes()
             self.assertFalse(wrapper_bytes.startswith(b"\xef\xbb\xbf"))
@@ -235,6 +253,7 @@ class SyncAdapterTests(unittest.TestCase):
             managed = json.loads(
                 (project / ".vibe-core-41" / ".managed-files.json").read_text(encoding="utf-8")
             )
+            self.assertIn(".agents/hooks/post_check.py", managed["files"])
             self.assertIn(".agents/hooks/run-hook.cmd", managed["files"])
             self.assertIn(".agents/tools/code_map.py", managed["files"])
             self.assertIn(".agents/tools/design_lint.py", managed["files"])
@@ -253,6 +272,8 @@ class SyncAdapterTests(unittest.TestCase):
             hooks = json.loads((project / ".agents" / "hooks.json").read_text(encoding="utf-8"))
             cmd = hooks["vibe-core-41-guard"]["PreToolUse"][0]["hooks"][0]["command"]
             self.assertEqual(cmd, '"./hooks/run-hook.cmd" ./hooks/guard_engine.py')
+            post_cmd = hooks["vibe-core-41-guard"]["PostToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(post_cmd, '"./hooks/run-hook.cmd" ./hooks/post_check.py')
 
             # Execute copied hook from .agents/ just like Antigravity does.
             hook_proc = subprocess.run(
@@ -279,6 +300,7 @@ class SyncAdapterTests(unittest.TestCase):
             proc_rel = _run_sync("--project", str(project), "--apply")
             self.assertEqual(proc_rel.returncode, 0, msg=proc_rel.stderr.decode("utf-8"))
             self.assertFalse(copied_hook.exists())
+            self.assertFalse(copied_post_check.exists())
             self.assertFalse(copied_wrapper.exists())
             self.assertFalse((project / ".agents" / "hooks").exists())
             self.assertFalse(copied_tool.exists())
@@ -415,6 +437,12 @@ class SyncAdapterTests(unittest.TestCase):
                 '"../vendor/vibe-core-41/core/hooks/run-hook.cmd" '
                 "../vendor/vibe-core-41/core/hooks/guard_engine.py",
             )
+            post_cmd = hooks["vibe-core-41-guard"]["PostToolUse"][0]["hooks"][0]["command"]
+            self.assertEqual(
+                post_cmd,
+                '"../vendor/vibe-core-41/core/hooks/run-hook.cmd" '
+                "../vendor/vibe-core-41/core/hooks/post_check.py",
+            )
             agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("version=9.9.9-test", agents_text)
 
@@ -496,15 +524,26 @@ class SyncAdapterTests(unittest.TestCase):
 
     def test_cursor_hooks_json_generation_unquoted_commands_and_zero_drift(self) -> None:
         cases = (
-            ("copy", ".harness", "./.agents/hooks/run-hook.cmd ./.agents/hooks/guard_engine.py"),
-            ("relative", ".harness", ".harness/core/hooks/run-hook.cmd .harness/core/hooks/guard_engine.py"),
+            (
+                "copy",
+                ".harness",
+                "./.agents/hooks/run-hook.cmd ./.agents/hooks/guard_engine.py",
+                "./.agents/hooks/run-hook.cmd ./.agents/hooks/post_check.py",
+            ),
+            (
+                "relative",
+                ".harness",
+                ".harness/core/hooks/run-hook.cmd .harness/core/hooks/guard_engine.py",
+                ".harness/core/hooks/run-hook.cmd .harness/core/hooks/post_check.py",
+            ),
             (
                 "relative",
                 "vendor/vibe-core-41",
                 "vendor/vibe-core-41/core/hooks/run-hook.cmd vendor/vibe-core-41/core/hooks/guard_engine.py",
+                "vendor/vibe-core-41/core/hooks/run-hook.cmd vendor/vibe-core-41/core/hooks/post_check.py",
             ),
         )
-        for hook_mode, harness_dir, expected_prefix in cases:
+        for hook_mode, harness_dir, expected_prefix, expected_post_prefix in cases:
             with self.subTest(hook_mode=hook_mode, harness_dir=harness_dir), tempfile.TemporaryDirectory() as tmp:
                 project = Path(tmp)
                 _make_manifest(project, {"hook_mode": hook_mode, "harness_dir": harness_dir})
@@ -521,7 +560,9 @@ class SyncAdapterTests(unittest.TestCase):
 
                 data = json.loads(raw.decode("utf-8"))
                 self.assertEqual(data["version"], 1)
-                self.assertEqual(set(data["hooks"].keys()), {"beforeShellExecution", "preToolUse"})
+                self.assertEqual(
+                    set(data["hooks"].keys()), {"beforeShellExecution", "preToolUse", "postToolUse"}
+                )
 
                 shell_hooks = data["hooks"]["beforeShellExecution"]
                 self.assertEqual(len(shell_hooks), 1)
@@ -542,6 +583,16 @@ class SyncAdapterTests(unittest.TestCase):
                 self.assertNotIn('"', pre_tool_hooks[0]["command"])
                 self.assertEqual(pre_tool_hooks[0]["timeout"], 10)
 
+                post_tool_hooks = data["hooks"]["postToolUse"]
+                self.assertEqual(len(post_tool_hooks), 1)
+                self.assertEqual(post_tool_hooks[0]["matcher"], "Write|Edit|StrReplace")
+                self.assertEqual(
+                    post_tool_hooks[0]["command"],
+                    f"{expected_post_prefix} --harness grok-build",
+                )
+                self.assertNotIn('"', post_tool_hooks[0]["command"])
+                self.assertEqual(post_tool_hooks[0]["timeout"], 5)
+
                 managed = json.loads(
                     (project / ".vibe-core-41" / ".managed-files.json").read_text(encoding="utf-8")
                 )
@@ -559,6 +610,7 @@ class SyncAdapterTests(unittest.TestCase):
             cursor_hooks_path = project / ".cursor" / "hooks.json"
             user_shell = {"command": "./scripts/user-shell-check.sh", "timeout": 5}
             user_pre_tool = {"matcher": "Write", "command": "./scripts/user-write-check.sh", "timeout": 5}
+            user_post_tool = {"matcher": "Write", "command": "./scripts/user-post-check.sh", "timeout": 5}
             other_event = [{"command": "./scripts/after-edit.sh"}]
 
             _write_text(
@@ -569,6 +621,7 @@ class SyncAdapterTests(unittest.TestCase):
                         "hooks": {
                             "beforeShellExecution": [user_shell],
                             "preToolUse": [user_pre_tool],
+                            "postToolUse": [user_post_tool],
                             "afterFileEdit": other_event,
                         },
                     },
@@ -594,6 +647,10 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(len(enabled_data["hooks"]["beforeShellExecution"]), 2)
             self.assertEqual(enabled_data["hooks"]["preToolUse"][0], user_pre_tool)
             self.assertEqual(len(enabled_data["hooks"]["preToolUse"]), 2)
+            self.assertEqual(enabled_data["hooks"]["postToolUse"][0], user_post_tool)
+            self.assertEqual(len(enabled_data["hooks"]["postToolUse"]), 2)
+            self.assertIn("post_check.py", enabled_data["hooks"]["postToolUse"][1]["command"])
+            self.assertTrue((project / ".agents" / "hooks" / "post_check.py").is_file())
 
             proc_check_enabled = _run_sync("--project", str(project), "--check")
             self.assertEqual(
@@ -613,6 +670,8 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(disabled_data["hooks"]["afterFileEdit"], other_event)
             self.assertEqual(disabled_data["hooks"]["beforeShellExecution"], [user_shell])
             self.assertEqual(disabled_data["hooks"]["preToolUse"], [user_pre_tool])
+            self.assertEqual(disabled_data["hooks"]["postToolUse"], [user_post_tool])
+            self.assertFalse((project / ".agents" / "hooks" / "post_check.py").exists())
 
             proc_check_disabled = _run_sync("--project", str(project), "--check")
             self.assertEqual(

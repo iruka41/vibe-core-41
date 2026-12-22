@@ -42,7 +42,7 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.3.0
+├── VERSION                         # 0.4.0
 ├── core/
 │   ├── rules/
 │   │   ├── 00-canary.md            # "vibe-core-41 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
@@ -58,7 +58,8 @@ vibe-core-41/
 │   │   └── vibe-core-41-update/
 │   │       └── SKILL.md            # 원격 하네스 갱신(--dry-run/--apply/--check) 안내 스킬
 │   ├── hooks/
-│   │   ├── guard_engine.py         # PreToolUse 표준 가드 훅 (네이티브 + Agent Plugins 1.1 포터블)
+│   │   ├── guard_engine.py         # PreToolUse / beforeShellExecution 표준 가드 훅 (Antigravity·Grok Build·포터블)
+│   │   ├── post_check.py           # PostToolUse 최소 비용 자동 점검 훅 (문법·줄 수·비밀키 마스킹)
 │   │   └── run-hook.cmd            # Windows(cmd)·macOS/Linux(sh) 공용 폴리글롯 훅 래퍼
 │   └── tools/
 │       ├── code_map.py             # 표준 라이브러리 코드 지도·영향 분석·시각화 CLI
@@ -71,6 +72,7 @@ vibe-core-41/
     ├── test_design_lint.py         # unittest: 11개 규칙 탐지·오탐 방지·baseline·--changed 검증
     ├── test_guard_engine.py        # unittest: 가드 엔진 규칙·정책 결합·포터블 호환·fail-open 검증
     ├── test_naming_consistency.py  # unittest: 저장소 전역 옛 식별자 0건 및 명칭 통일 검증
+    ├── test_post_check.py          # unittest: PostToolUse 문법·줄 수·비밀키 마스킹·오탐 방지·하네스 분기 검증
     ├── test_sync.py                # unittest: sync.py 모드·소유권·OS 무관 hooks.json 검증
     └── test_vibe_core_41_update.py # unittest: 원격 갱신·태그/커밋·메타데이터 보존·에러 처리 검증
 ```
@@ -99,8 +101,8 @@ vibe-core-41/
 ```
 
 - `hook_mode`:
-  - `"relative"`(기본): `.agents/` 기준으로 `"../<harness_dir>/core/hooks/run-hook.cmd" ../<harness_dir>/core/hooks/guard_engine.py`를 호출합니다.
-  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`, `.agents/hooks/run-hook.cmd`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_41_update.py`)를 복사하고 훅은 `"./hooks/run-hook.cmd" ./hooks/guard_engine.py`를 호출합니다.
+  - `"relative"`(기본): `.agents/` 기준으로 `"../<harness_dir>/core/hooks/run-hook.cmd"`를 통해 `guard_engine.py`와 `post_check.py`를 호출합니다(`.cursor/hooks.json`에서는 큰따옴표 없는 프로젝트 루트 기준 상대경로 `<harness_dir>/core/hooks/...` 사용).
+  - `"copy"`: 서브모듈이 없는 환경을 위해 `.agents/hooks/guard_engine.py`, `.agents/hooks/post_check.py`, `.agents/hooks/run-hook.cmd`와 `core/tools/*.py`(`code_map.py`, `design_lint.py`, `vibe_core_41_update.py`)를 복사하고 `.agents/hooks.json`은 `"./hooks/run-hook.cmd" ./hooks/guard_engine.py`·`./hooks/post_check.py`를 호출합니다.
 
 ### `.vibe-core-41/policy.json` (선택)
 
@@ -115,9 +117,15 @@ vibe-core-41/
   "design_lint": {
     "ignore_rules": ["button-arrow"],
     "ignore_paths": ["legacy/**"]
+  },
+  "post_check": {
+    "enabled": true,
+    "max_lines": 700
   }
 }
 ```
+
+- `post_check`: `post_check.py`의 선택 설정입니다. `enabled`를 `false`로 두면 자동 점검을 즉시 스킵하고, `max_lines`는 코드 파일 줄 수 경고 기준(양의 정수, 기본값 `700`)을 덮어씁니다.
 
 ## `guard_engine.py` 호환 프로토콜 (`native` / `portable`)
 
@@ -128,6 +136,22 @@ vibe-core-41/
 - **출력 규격**:
   - `native`: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "..."}` 1줄 JSON 출력(예외·깨진 JSON fail-open 포함, `exit 0`).
   - `portable`: `allow`와 예외·깨진 JSON fail-open(`stderr` 경고 기록)은 완전 빈 `stdout` + `exit 0`, `deny`는 1줄 JSON 출력, `force_ask`/`ask`는 `{"decision": "deny", "reason": "[Portable mode: confirmation required] <기존 사유>"}`로 변환합니다.
+
+## `post_check.py` 자동 점검 훅 (PostToolUse)
+
+`core/hooks/post_check.py`는 파일 수정 직후 방금 수정한 단일 파일만 외부 의존성 없이 Python 3.9+ 표준 라이브러리(`-S` 안전)로 점검합니다.
+
+- **CLI 옵션**: `--harness` (`auto` | `antigravity` | `grok-build` | `portable`, 기본값 `auto`). `auto`일 때 `stdin` JSON에 `hook_event_name` 키가 있으면 `portable`, 없으면 `antigravity`로 판별합니다.
+- **초고속 안전 스킵(항상 `exit 0`, 예외 시 fail-open)**: 빈/깨진 JSON 또는 객체가 아닌 입력, 비어 있지 않은 `error` 문자열, 미존재·비일반 파일, `1MiB` 초과, 앞 `8KB`에 `\x00`이 포함된 바이너리, 바이너리·lock·`.min.js`/`.min.css` 파일, `policy.json`의 `post_check.enabled: false` 조건에서 즉시 스킵합니다.
+- **3종 자동 점검**:
+  1. **문법 깨짐 감지**: `.py`는 `ast.parse`(`.pyc` 미생성), `.json`은 `json.loads`(`utf-8-sig` BOM 지원)로 검사합니다.
+  2. **줄 수 초과 경고**: 코드 파일 확장자 19종에서 줄 수가 `post_check.max_lines`(기본 `700`)를 넘으면 현재 줄 수와 기준을 알립니다.
+  3. **고신뢰 비밀키·토큰 감지**: AWS, GitHub, Slack, Google API, OpenAI, Anthropic, Stripe Live, HuggingFace, Private Key 헤더 9종을 선필터 후 정규식으로 탐지합니다. 테스트/예시 경로·`.env.example`/`.env.sample`/`.env.template`·플레이스홀더·환경변수/템플릿 참조(`${`, `$`, `%`, `{{`, `<`)·끝 20자 고유 문자 6개 미만(Private Key 헤더 제외)은 제외하며, 경고에는 원문 대신 앞 4~5자 + `***` 마스킹과 줄 번호·유형명만 출력합니다.
+- **출력 형식**:
+  - `antigravity`: 경고 시 `{"overwriteResult": ...}`(기존 비어 있지 않은 `result` 보존 후 하단에 추가), 경고 없음/fail-open 시 `{}`.
+  - `grok-build`: 경고 시 `{"additional_context": ...}`, 경고 없음/fail-open 시 `{}`.
+  - `portable`: 경고 시 `{"additional_context": ...}`, 경고 없음/fail-open 시 완전 빈 `stdout`.
+- **`adapters/sync.py` 연동**: `.agents/hooks.json`의 `PostToolUse`와 `.cursor/hooks.json`의 `postToolUse`에 `timeout: 5`로 등록됩니다. `.cursor/hooks.json`은 기존 사용자 `postToolUse` 훅을 보존한 채 `post_check.py` + `--harness grok-build` 관리 항목만 갱신하며 `hooks.enabled: false` 시 관리 항목만 제거합니다.
 
 ## `code_map.py` 코드 지도·영향 분석
 

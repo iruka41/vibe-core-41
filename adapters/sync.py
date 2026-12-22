@@ -29,7 +29,13 @@ HOOK_MATCHER = (
     "multi_replace_file_content|run_command"
 )
 HOOK_TIMEOUT = 10
+POST_CHECK_MATCHER = (
+    "write_file|edit_file|write_to_file|replace_file_content|"
+    "multi_replace_file_content"
+)
+POST_CHECK_TIMEOUT = 5
 CURSOR_PRE_TOOL_MATCHER = "Write|Edit|StrReplace|Delete"
+GROK_BUILD_POST_CHECK_MATCHER = "Write|Edit|StrReplace"
 
 MANAGED_MANIFEST_REL = ".vibe-core-41/.managed-files.json"
 MANIFEST_REL = ".vibe-core-41/manifest.json"
@@ -37,6 +43,7 @@ AGENTS_REL = "AGENTS.md"
 HOOKS_JSON_REL = ".agents/hooks.json"
 CURSOR_HOOKS_JSON_REL = ".cursor/hooks.json"
 COPIED_HOOK_REL = ".agents/hooks/guard_engine.py"
+COPIED_POST_CHECK_REL = ".agents/hooks/post_check.py"
 COPIED_WRAPPER_REL = ".agents/hooks/run-hook.cmd"
 
 IGNORED_COPY_NAMES = frozenset({"__pycache__", ".DS_Store"})
@@ -315,10 +322,15 @@ def _build_hooks_json(
     del target_os
     if hook_mode == "copy":
         command = '"./hooks/run-hook.cmd" ./hooks/guard_engine.py'
+        post_command = '"./hooks/run-hook.cmd" ./hooks/post_check.py'
     else:
         command = (
             f'"../{harness_dir}/core/hooks/run-hook.cmd" '
             f"../{harness_dir}/core/hooks/guard_engine.py"
+        )
+        post_command = (
+            f'"../{harness_dir}/core/hooks/run-hook.cmd" '
+            f"../{harness_dir}/core/hooks/post_check.py"
         )
 
     existing_data[HOOK_KEY] = {
@@ -335,26 +347,41 @@ def _build_hooks_json(
                 ],
             }
         ],
+        "PostToolUse": [
+            {
+                "matcher": POST_CHECK_MATCHER,
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": post_command,
+                        "timeout": POST_CHECK_TIMEOUT,
+                    }
+                ],
+            }
+        ],
     }
 
     rendered = json.dumps(existing_data, ensure_ascii=False, indent=2) + "\n"
     return _normalize_lf(rendered).encode("utf-8")
 
 
-def _is_vibe_core_41_cursor_hook(entry: Any) -> bool:
+def _is_vibe_core_41_cursor_hook(entry: Any, script_name: str = "guard_engine.py") -> bool:
     if not isinstance(entry, dict):
         return False
     cmd = entry.get("command")
-    return isinstance(cmd, str) and "guard_engine.py" in cmd and "--harness grok-build" in cmd
+    return isinstance(cmd, str) and script_name in cmd and "--harness grok-build" in cmd
 
 
 def _merge_cursor_hook_list(
-    existing_entries: list[Any], managed_entry: dict[str, Any] | None
+    existing_entries: list[Any],
+    managed_entry: dict[str, Any] | None,
+    *,
+    script_name: str = "guard_engine.py",
 ) -> list[Any]:
     merged: list[Any] = []
     inserted = False
     for entry in existing_entries:
-        if _is_vibe_core_41_cursor_hook(entry):
+        if _is_vibe_core_41_cursor_hook(entry, script_name=script_name):
             if managed_entry is not None and not inserted:
                 merged.append(managed_entry)
                 inserted = True
@@ -389,7 +416,7 @@ def _build_cursor_hooks_json(
         )
     hooks_map: dict[str, Any] = dict(existing_hooks)
 
-    for event_key in ("beforeShellExecution", "preToolUse"):
+    for event_key in ("beforeShellExecution", "preToolUse", "postToolUse"):
         raw_list = hooks_map.get(event_key, [])
         if not isinstance(raw_list, list):
             raise SyncError(
@@ -399,10 +426,15 @@ def _build_cursor_hooks_json(
     if hooks_enabled:
         if hook_mode == "copy":
             prefix = "./.agents/hooks/run-hook.cmd ./.agents/hooks/guard_engine.py"
+            post_prefix = "./.agents/hooks/run-hook.cmd ./.agents/hooks/post_check.py"
         else:
             prefix = (
                 f"{harness_dir}/core/hooks/run-hook.cmd "
                 f"{harness_dir}/core/hooks/guard_engine.py"
+            )
+            post_prefix = (
+                f"{harness_dir}/core/hooks/run-hook.cmd "
+                f"{harness_dir}/core/hooks/post_check.py"
             )
         shell_entry: dict[str, Any] | None = {
             "command": f"{prefix} --harness grok-build --event before_shell_execution",
@@ -413,15 +445,24 @@ def _build_cursor_hooks_json(
             "command": f"{prefix} --harness grok-build --event pre_tool_use",
             "timeout": HOOK_TIMEOUT,
         }
+        post_tool_entry: dict[str, Any] | None = {
+            "matcher": GROK_BUILD_POST_CHECK_MATCHER,
+            "command": f"{post_prefix} --harness grok-build",
+            "timeout": POST_CHECK_TIMEOUT,
+        }
     else:
         shell_entry = None
         pre_tool_entry = None
+        post_tool_entry = None
 
     hooks_map["beforeShellExecution"] = _merge_cursor_hook_list(
         hooks_map.get("beforeShellExecution", []), shell_entry
     )
     hooks_map["preToolUse"] = _merge_cursor_hook_list(
         hooks_map.get("preToolUse", []), pre_tool_entry
+    )
+    hooks_map["postToolUse"] = _merge_cursor_hook_list(
+        hooks_map.get("postToolUse", []), post_tool_entry, script_name="post_check.py"
     )
 
     if "version" not in existing_data:
@@ -551,6 +592,13 @@ def _compute_plan(
         desired[COPIED_HOOK_REL] = _normalize_lf(guard_src.read_text(encoding="utf-8-sig")).encode(
             "utf-8"
         )
+
+        post_check_src = harness_root / "core" / "hooks" / "post_check.py"
+        if not post_check_src.is_file():
+            raise SyncError(f"Post-check hook script not found: {post_check_src}")
+        desired[COPIED_POST_CHECK_REL] = _normalize_lf(
+            post_check_src.read_text(encoding="utf-8-sig")
+        ).encode("utf-8")
 
         wrapper_src = harness_root / "core" / "hooks" / "run-hook.cmd"
         if not wrapper_src.is_file():

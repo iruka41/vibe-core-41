@@ -885,6 +885,144 @@ class GuardEngineTests(unittest.TestCase):
                 out = self._parse_grok_output(proc)
                 self.assertEqual(out["permission"], expected_permission)
 
+    def test_antigravity_native_and_portable_still_deny_feature_branch_push(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._init_git_repo(root, branch="main")
+            subprocess.run(["git", "checkout", "-b", "cursor/feature"], cwd=str(root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+            cmd = "git push -u origin cursor/feature"
+
+            native_payload = {
+                "workspacePaths": [str(root)],
+                "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+            }
+            self.assertEqual(guard.evaluate_tool_call(native_payload)["decision"], "deny")
+            self.assertEqual(guard.evaluate_tool_call(native_payload, protocol="portable")["decision"], "deny")
+
+            proc_native = self._run_cli(json.dumps(native_payload))
+            self.assertEqual(self._parse_single_line_output(proc_native)["decision"], "deny")
+
+            portable_payload = {
+                "hook_event_name": "pre_tool_use",
+                "workspace_paths": [str(root)],
+                "tool_profile": {"name": "shell", "input": {"command": cmd}},
+            }
+            proc_portable = self._run_cli(json.dumps(portable_payload))
+            out_portable = self._parse_single_line_output(proc_portable)
+            self.assertEqual(out_portable["decision"], "deny")
+            self.assertFalse(out_portable["reason"].startswith("[Portable mode: confirmation required] "))
+
+    def test_grok_build_cloud_branch_push_allow_and_deny_matrix(self) -> None:
+        args = ("--harness", "grok-build", "--event", "before_shell_execution")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            self._init_git_repo(repo, branch="main")
+            subprocess.run(["git", "checkout", "-b", "cursor/feature"], cwd=str(repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+
+            allow_commands = (
+                "git push origin cursor/feature",
+                "git push -u origin cursor/feature",
+                "git push origin HEAD",
+                "git push origin HEAD:cursor/feature",
+                "git push origin refs/heads/cursor/feature",
+                "git push --repo=origin cursor/feature",
+                "git push origin feature-main",
+                "git push -o ci.skip origin cursor/feature",
+                "git push --signed=if-asked origin cursor/feature",
+            )
+            for cmd in allow_commands:
+                with self.subTest(expected="allow", cmd=cmd):
+                    payload = {"command": cmd, "workspace_roots": [str(repo)]}
+                    res = guard.evaluate_tool_call(payload, event="before_shell_execution", protocol="grok-build")
+                    self.assertEqual(res["decision"], "allow", msg=res["reason"])
+
+            deny_commands = (
+                "git push",
+                "git push origin",
+                "git push origin main",
+                "git push origin MAIN",
+                "git push origin HEAD:main",
+                "git push origin HEAD:refs/heads/main",
+                "git push --repo=origin HEAD:main",
+                "git push --repo origin HEAD:main",
+                "git push --force origin cursor/feature",
+                "git push -uf origin cursor/feature",
+                "git push origin +cursor/feature",
+                "git push --force-with-lease origin cursor/feature",
+                "git push --force-with-lease=refs/heads/cursor/feature origin cursor/feature",
+                "git push --force-if-includes origin cursor/feature",
+                "git push --for origin cursor/feature",
+                "git push --delete origin cursor/feature",
+                "git push -d origin cursor/feature",
+                "git push -ud origin cursor/feature",
+                "git push origin :cursor/feature",
+                "git push origin cursor/feature:",
+                "git push --all",
+                "git push --mirror",
+                "git push --tags",
+                "git push --branches",
+                "git push --prune",
+                "git push --no-verify origin cursor/feature",
+                "git push --no-ver origin cursor/feature",
+                "git push origin refs/tags/v1.0.0",
+                'git push origin "cursor/*"',
+                "git push origin $BRANCH",
+                "git push --repo=$REMOTE cursor/feature",
+                "git push --signed origin main cursor/feature",
+                "git push origin -- +cursor/feature",
+            )
+            for cmd in deny_commands:
+                with self.subTest(expected="deny", cmd=cmd):
+                    payload = {"command": cmd, "workspace_roots": [str(repo)]}
+                    res = guard.evaluate_tool_call(payload, event="before_shell_execution", protocol="grok-build")
+                    self.assertEqual(res["decision"], "deny", msg=f"{cmd} -> {res}")
+                    if cmd in ("git push", "git push origin"):
+                        self.assertIn("git push -u origin <branch>", res["reason"])
+
+            proc_allow = self._run_cli(
+                json.dumps({"command": "git push -u origin cursor/feature", "workspace_roots": [str(repo)]}),
+                extra_args=args,
+            )
+            self.assertEqual(self._parse_grok_output(proc_allow), {"permission": "allow"})
+
+            proc_deny = self._run_cli(
+                json.dumps({"command": "git push origin main", "workspace_roots": [str(repo)]}),
+                extra_args=args,
+            )
+            out_deny = self._parse_grok_output(proc_deny)
+            self.assertEqual(out_deny["permission"], "deny")
+
+            # HEAD on main branch is denied.
+            subprocess.run(["git", "checkout", "main"], cwd=str(repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+            res_main_head = guard.evaluate_tool_call(
+                {"command": "git push origin HEAD", "workspace_roots": [str(repo)]},
+                event="before_shell_execution",
+                protocol="grok-build",
+            )
+            self.assertEqual(res_main_head["decision"], "deny")
+
+            # Detached HEAD is denied (fail-closed).
+            subprocess.run(["git", "checkout", "--detach", "HEAD"], cwd=str(repo), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+            res_detached = guard.evaluate_tool_call(
+                {"command": "git push origin HEAD", "workspace_roots": [str(repo)]},
+                event="before_shell_execution",
+                protocol="grok-build",
+            )
+            self.assertEqual(res_detached["decision"], "deny")
+
+            # Custom origin/HEAD protected branch (develop) is denied case-insensitively.
+            custom_repo = base / "custom_repo"
+            self._init_git_repo(custom_repo, branch="cursor/feature", remote_default="develop")
+            for target in ("develop", "DEVELOP"):
+                with self.subTest(expected="deny", custom_protected=target):
+                    res_custom = guard.evaluate_tool_call(
+                        {"command": f"git push origin {target}", "workspace_roots": [str(custom_repo)]},
+                        event="before_shell_execution",
+                        protocol="grok-build",
+                    )
+                    self.assertEqual(res_custom["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.3] - 2026-12-23
+
+- `core/hooks/guard_engine.py`의 `evaluate_tool_call(..., protocol="native")`·`_GitGuardEvaluator(..., allow_cloud_branch_push=False)`·`_eval_push` 추가: Antigravity(`native`/`portable`)에서는 모든 `git push`를 기존대로 전면 차단하고 그록 빌드(`grok-build`)에서만 비보호 작업 브랜치의 명시적 일반 `git push`를 허용하며 강제·삭제·대량/우회 옵션·동적/와일드카드 인자·빈 refspec·detached HEAD·보호 브랜치(`main`/`master`/`origin/HEAD`, 대소문자 무시)·비브랜치 ref 푸시를 차단
+- `tests/test_guard_engine.py`에 Antigravity(`native`/`portable`) 차단 유지 및 그록 빌드(`grok-build`) 작업 브랜치 `git push` 허용·차단 단위 테스트 추가
+
 ## [0.4.2] - 2026-12-23
 
 - 저장소 공개(Public) 전환에 맞춰 `README.md` 제목·소개·원격 저장소 접근 안내 및 디렉터리 버전 표기(`0.4.2`) 정리

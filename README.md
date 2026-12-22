@@ -42,7 +42,7 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.4.2
+├── VERSION                         # 0.4.3
 ├── core/
 │   ├── rules/
 │   │   ├── 05-global-principles.md # OS 중립 전역 핵심 운영 원칙 5항목
@@ -103,7 +103,7 @@ vibe-core-41/
 
 ### `.vibe-core-41/policy.json` (선택)
 
-`guard_engine.py`가 기본 내장 규칙(`.vibe-core-41-protected.txt` 쓰기 `deny`, 정밀 Git/셸 안전 가드: `git push`·`commit --amend`·보호 브랜치 `commit`/삭제·`reset --hard` `deny`, 작업 브랜치 `commit`·`reset`·`restore`·`clean`·강제 `checkout`·`merge` `force_ask`)에 동적으로 결합합니다.
+`guard_engine.py`가 기본 내장 규칙(`.vibe-core-41-protected.txt` 쓰기 `deny`, 정밀 Git/셸 안전 가드: `git push`(Antigravity 전면 `deny`, `grok-build`는 비보호 작업 브랜치의 명시적 일반 푸시만 허용)·`commit --amend`·보호 브랜치 `commit`/삭제·`reset --hard` `deny`, 작업 브랜치 `commit`·`reset`·`restore`·`clean`·강제 `checkout`·`merge` `force_ask`)에 동적으로 결합합니다.
 
 ```json
 {
@@ -124,15 +124,17 @@ vibe-core-41/
 
 - `post_check`: `post_check.py`의 선택 설정입니다. `enabled`를 `false`로 두면 자동 점검을 즉시 스킵하고, `max_lines`는 코드 파일 줄 수 경고 기준(양의 정수, 기본값 `700`)을 덮어씁니다.
 
-## `guard_engine.py` 호환 프로토콜 (`native` / `portable`)
+## `guard_engine.py` 호환 프로토콜 (`native` / `portable` / `grok-build`)
 
-`core/hooks/guard_engine.py`는 내장 규칙과 `.vibe-core-41/policy.json` 판단 로직을 공통으로 쓰며 `stdin` JSON 구조로 프로토콜을 자동 판별합니다.
+`core/hooks/guard_engine.py`는 내장 규칙과 `.vibe-core-41/policy.json` 판단 로직을 공통으로 쓰며 CLI 옵션(`--harness`, `--event`)과 `stdin` JSON 구조로 프로토콜을 판별합니다.
 
-- **감지 기준**: `hook_event_name` 키가 있으면 `portable`(Agent Plugins 1.1), 없으면 `native`(Antigravity) 모드로 동작합니다.
-- **입력 해석**: `tool_profile` 객체가 있으면 우선 해석하며(`file.modify`: `input.operations`의 `path`/`from`/`to` 전체 검사, `shell`: `input.command` 검사, 그 외 프로필은 통과), 없으면 기존 `toolCall`/`tool_name` + `args`/`tool_input` 경로로 폴백합니다. 워크스페이스 경로는 `workspacePaths`와 `workspace_paths`를 모두 지원합니다.
+- **감지 기준**: `--harness grok-build`이거나 `hook_event_name`이 `beforeShellExecution`/`preToolUse`이면 `grok-build`(`.cursor/hooks.json`), 그 외 `hook_event_name` 키가 있으면 `portable`(Agent Plugins 1.1), 없으면 `native`(Antigravity) 모드로 동작합니다.
+- **입력 해석**: `before_shell_execution` 이벤트(또는 도구 정보 없는 최상위 `command`)는 `command`를 직접 검사합니다. 그 외에는 `tool_profile` 객체를 우선 해석하며(`file.modify`: `input.operations`의 `path`/`from`/`to` 전체 검사, `shell`: `input.command` 검사, 그 외 프로필은 통과) 없으면 `toolCall`/`tool_name` + `args`/`tool_input` 경로로 폴백합니다. 워크스페이스 경로는 `workspacePaths`·`workspace_paths`·`workspace_roots`·`cwd`·`CURSOR_PROJECT_DIR` 순으로 탐색합니다.
+- **`git push` 분기 정책**: `native`/`portable`(Antigravity)은 모든 `git push`를 전면 `deny`합니다. `grok-build`(클라우드)는 비보호 작업 브랜치에 대한 명시적 일반 `git push`(예: `git push -u origin <branch>`)만 허용하며 빈 refspec·강제(`--force`/`-f`/`--force-with-lease`/`--force-if-includes`/`+`)·삭제(`--delete`/`-d`/`:branch`/`branch:`)·대량/우회(`--all`/`--mirror`/`--branches`/`--tags`/`--prune`/`--no-verify`)·동적/와일드카드 인자·detached HEAD·보호 브랜치(`main`/`master`/`origin/HEAD`, 대소문자 무시)·비브랜치 ref(`refs/tags/...` 등) 푸시는 `deny`합니다.
 - **출력 규격**:
   - `native`: `{"decision": "allow"|"deny"|"ask"|"force_ask", "reason": "..."}` 1줄 JSON 출력(예외·깨진 JSON fail-open 포함, `exit 0`).
   - `portable`: `allow`와 예외·깨진 JSON fail-open(`stderr` 경고 기록)은 완전 빈 `stdout` + `exit 0`, `deny`는 1줄 JSON 출력, `force_ask`/`ask`는 `{"decision": "deny", "reason": "[Portable mode: confirmation required] <기존 사유>"}`로 변환합니다.
+  - `grok-build`: `allow`와 예외·깨진 JSON fail-open은 `{"permission": "allow"}`, `deny`는 `{"permission": "deny", "user_message": "...", "agent_message": "..."}`, `force_ask`/`ask`는 `before_shell_execution`에서 `permission: "ask"`, `pre_tool_use`에서 `permission: "deny"`(`[Grok Build preToolUse: confirmation required] ` 접두어)로 출력합니다.
 
 ## `post_check.py` 자동 점검 훅 (PostToolUse)
 

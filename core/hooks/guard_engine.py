@@ -83,6 +83,17 @@ BRANCH_VALUE_OPTS = frozenset(
     }
 )
 CHECKOUT_VALUE_OPTS = frozenset({"--conflict", "--pathspec-from-file", "-U", "--unified"})
+PUSH_DENY_LONG_FLAGS = (
+    "--force", "--force-with-lease", "--force-if-includes",
+    "--delete", "--mirror", "--all", "--branches", "--tags", "--prune", "--no-verify",
+)
+PUSH_VALUE_LONG_OPTS = (
+    ("--receive-pack", 6),
+    ("--recurse-submodules", 6),
+    ("--exec", 4),
+    ("--push-option", 4),
+)
+_PUSH_DYNAMIC_CHARS = frozenset("$`%*?[{")
 SUDO_VALUE_OPTS = frozenset({"-u", "-g", "-C", "-p", "-h", "-r", "-t", "-T", "-D"})
 XARGS_VALUE_OPTS = frozenset({"-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a", "-R"})
 
@@ -512,8 +523,9 @@ def _run_git_symbolic_ref(cwd: Path, git_dir: Path | None, ref: str) -> str | No
 
 
 class _GitGuardEvaluator:
-    def __init__(self, initial_cwd: Path) -> None:
+    def __init__(self, initial_cwd: Path, *, allow_cloud_branch_push: bool = False) -> None:
         self.initial_cwd = initial_cwd
+        self.allow_cloud_branch_push = allow_cloud_branch_push
         self._branch_cache: dict[tuple[str, str | None], tuple[str | None, frozenset[str]]] = {}
 
     def _repo_state(self, cwd: Path, git_dir: Path | None) -> tuple[str | None, frozenset[str]]:
@@ -690,7 +702,7 @@ class _GitGuardEvaluator:
             return _ALLOW
         subcmd, sub_args = args[i].lower(), args[i + 1 :]
         if subcmd == "push":
-            return _res("deny", "Blocked by vibe-core-41 built-in rule: 'git push' is forbidden.")
+            return self._eval_push(sub_args, git_cwd, git_cwd_uncertain, git_dir)
         if subcmd == "commit":
             return self._eval_commit(sub_args, git_cwd, git_cwd_uncertain, git_dir)
         if subcmd == "reset":
@@ -713,6 +725,80 @@ class _GitGuardEvaluator:
                 if tok == "--abort":
                     return _ALLOW
             return _res("force_ask", "Confirmation required by vibe-core-41 built-in rule: 'git merge' needs approval.")
+        return _ALLOW
+
+    def _eval_push(self, sub_args: list[str], cwd: Path, uncertain: bool, git_dir: Path | None) -> dict[str, str]:
+        if not self.allow_cloud_branch_push:
+            return _res("deny", "Blocked by vibe-core-41 built-in rule: 'git push' is forbidden.")
+        after_dd = has_repo_opt = False
+        repo_vals: list[str] = []
+        positionals: list[str] = []
+        j = 0
+        while j < len(sub_args):
+            tok = sub_args[j]
+            if not after_dd and tok == "--":
+                after_dd = True
+            elif not after_dd and tok.startswith("--"):
+                if any(_is_long_abbrev(tok, flag) for flag in PUSH_DENY_LONG_FLAGS):
+                    return _res("deny", f"Blocked by vibe-core-41 built-in rule: 'git push {tok}' is forbidden.")
+                if _is_long_abbrev(tok, "--repo", 5):
+                    has_repo_opt = True
+                    if "=" in tok:
+                        repo_vals.append(tok.split("=", 1)[1])
+                    elif j + 1 < len(sub_args):
+                        repo_vals.append(sub_args[j + 1])
+                        j += 1
+                elif any(_is_long_abbrev(tok, opt, min_len) for opt, min_len in PUSH_VALUE_LONG_OPTS):
+                    if "=" not in tok and j + 1 < len(sub_args):
+                        j += 1
+            elif not after_dd and tok.startswith("-") and tok != "-":
+                short_flags = tok[1:]
+                for pos, ch in enumerate(short_flags):
+                    if ch in ("f", "d"):
+                        return _res("deny", f"Blocked by vibe-core-41 built-in rule: 'git push -{ch}' is forbidden.")
+                    if ch == "o":
+                        if pos == len(short_flags) - 1 and j + 1 < len(sub_args):
+                            j += 1
+                        break
+            else:
+                positionals.append(tok)
+            j += 1
+
+        if has_repo_opt:
+            remote_vals, refspecs = repo_vals, positionals
+        else:
+            remote_vals, refspecs = positionals[:1], positionals[1:]
+        for item in (*remote_vals, *refspecs):
+            if any(ch in _PUSH_DYNAMIC_CHARS for ch in item):
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: dynamic or wildcard 'git push' argument '{item}' is forbidden.")
+        if not refspecs:
+            return _res("deny", "Blocked by vibe-core-41 built-in rule: explicit refspec required for 'git push' (e.g. 'git push -u origin <branch>').")
+        if uncertain:
+            return _res("deny", "Blocked by vibe-core-41 built-in rule: target repository for 'git push' is uncertain.")
+        branch, protected = self._repo_state(cwd, git_dir)
+        if branch is None:
+            return _res("deny", "Blocked by vibe-core-41 built-in rule: 'git push' requires an attached branch (detached HEAD or unknown repo is forbidden).")
+        protected_lower = {b.lower() for b in protected}
+        for refspec in refspecs:
+            if refspec.startswith("+"):
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: force 'git push' refspec '{refspec}' is forbidden.")
+            if refspec.startswith(":"):
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: delete 'git push' refspec '{refspec}' is forbidden.")
+            if refspec.startswith("^"):
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: negative 'git push' refspec '{refspec}' is forbidden.")
+            dst = refspec.split(":", 1)[1] if ":" in refspec else refspec
+            if not dst:
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: empty destination in 'git push' refspec '{refspec}' is forbidden.")
+            if dst in ("HEAD", "@") or dst.upper() == "HEAD":
+                dst = branch
+            if dst.lower().startswith("refs/"):
+                if not dst.startswith("refs/heads/"):
+                    return _res("deny", f"Blocked by vibe-core-41 built-in rule: non-branch 'git push' ref '{refspec}' is forbidden.")
+                dst = dst[len("refs/heads/") :]
+                if dst in ("HEAD", "@") or dst.upper() == "HEAD":
+                    dst = branch
+            if not dst or dst.lower() in protected_lower:
+                return _res("deny", f"Blocked by vibe-core-41 built-in rule: 'git push' to protected or invalid branch '{refspec}' is forbidden.")
         return _ALLOW
 
     def _eval_commit(self, sub_args: list[str], cwd: Path, uncertain: bool, git_dir: Path | None) -> dict[str, str]:
@@ -797,6 +883,7 @@ def evaluate_tool_call(
     project_root: Path | None = None,
     *,
     event: str = "auto",
+    protocol: str = "native",
 ) -> dict[str, str]:
     """Evaluate a hook payload against built-in and project policy rules."""
     resolved_root = project_root if project_root is not None else resolve_project_root(payload)
@@ -818,7 +905,7 @@ def evaluate_tool_call(
             for raw_cmd in policy[field]:
                 if _compile_command_pattern(raw_cmd).search(command_line):
                     best = _stronger(best, _res(decision, f"{verb} by .vibe-core-41/policy.json: command matches rule '{raw_cmd}'."))
-        best = _stronger(best, _GitGuardEvaluator(resolved_root).evaluate_command(command_line))
+        best = _stronger(best, _GitGuardEvaluator(resolved_root, allow_cloud_branch_push=(protocol == "grok-build")).evaluate_command(command_line))
     return best
 
 
@@ -854,7 +941,7 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("stdin JSON payload must be an object")
         protocol = resolve_protocol(payload, args.harness)
         event = resolve_event(payload, args.event)
-        output = format_output(evaluate_tool_call(payload, event=event), protocol, event=event)
+        output = format_output(evaluate_tool_call(payload, event=event, protocol=protocol), protocol, event=event)
         if output is not None:
             _emit_line(output)
     except Exception as exc:  # Fail-open by contract for workspace hooks.

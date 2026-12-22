@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.2] - 2026-12-23
+
+- 저장소 공개(Public) 전환에 맞춰 `README.md` 제목·소개·원격 저장소 접근 안내 및 디렉터리 버전 표기(`0.4.2`) 정리
+- `core/tools/vibe_core_41_update.py`의 `_format_git_failure` 원격 접근 안내 문구와 `core/skills/vibe-core-41-update/SKILL.md` 오류 대응 규칙을 공개 저장소 기준으로 갱신
+
 ## [0.4.1] - 2026-12-22
 
 - `README.md` 최초 도입 안내의 `adapters/sync.py --target .` 표기를 `--project .`으로 수정하고 하단 실증 확인 기준을 실제 중앙 규칙(`05-global-principles.md`)·스킬(`vibe-core-41-update` 등)·`PreToolUse`/`PostToolUse` 훅 기준으로 갱신

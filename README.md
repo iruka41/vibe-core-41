@@ -1,6 +1,6 @@
-# vibe-core-41 (Phase 1 검증 뼈대)
+# vibe-core-41
 
-`vibe-core-41` 중앙 하네스의 최소 검증용 뼈대입니다. 외부 패키지 없이 Python 표준 라이브러리만으로 Windows(`python`)와 macOS/Linux(`python3`)에서 동작합니다.
+`vibe-core-41` 중앙 하네스입니다. 외부 패키지 없이 Python 표준 라이브러리만으로 Windows(`python`)와 macOS/Linux(`python3`)에서 동작합니다.
 
 ## 다른 프로젝트에 최초 도입하기 (에이전트용)
 
@@ -33,7 +33,7 @@
    python .agents/tools/vibe_core_41_update.py --project . --check
    ```
 
-> 비공개 저장소 접근 안내: `git clone` 또는 `vibe_core_41_update.py`가 인증 오류로 실패하면 로컬 환경은 Git 인증(자격 증명 관리자/SSH/토큰)을 확인하고, 클라우드 환경은 `iruka41/vibe-core-41` 읽기 권한을 먼저 연결해야 합니다.
+> 원격 저장소 접근 안내: 기본 저장소 `iruka41/vibe-core-41`은 공개 저장소이므로 별도 인증 없이 클론·갱신할 수 있습니다. 접근 오류 시 네트워크 상태와 저장소 URL·브랜치/태그를 확인해야 하며 비공개 포크를 사용하는 경우에만 Git 인증(자격 증명 관리자/SSH/토큰)이 필요합니다.
 
 ## 디렉터리 구조
 
@@ -42,7 +42,7 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.4.1
+├── VERSION                         # 0.4.2
 ├── core/
 │   ├── rules/
 │   │   ├── 05-global-principles.md # OS 중립 전역 핵심 운영 원칙 5항목

@@ -35,4 +35,4 @@ python .agents/tools/vibe_core_41_update.py --project . --check
 
 - 이전 버전/커밋 → 새 버전/커밋과 `CREATE`/`UPDATE`/`DELETE`된 파일 목록을 요약해 보고한다.
 - 사용자 지시 없이 `git commit`이나 `git push`를 실행하지 않는다.
-- 비공개 저장소 인증 오류로 실패하면 임의로 우회하지 말고 Git 인증 상태 및 클라우드 환경의 `iruka41/vibe-core-41` 읽기 권한 필요 안내를 그대로 전달한다.
+- 원격 저장소 접근 오류로 실패하면 임의로 우회하지 말고 네트워크·URL·브랜치/태그 확인 안내를 그대로 전달한다(비공개 포크 사용 시에만 인증 확인).

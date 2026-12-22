@@ -93,7 +93,7 @@ def _format_git_failure(repo: str, ref: str, stderr_text: str) -> str:
     hints = [
         "원격 저장소 접근을 확인하십시오:",
         "- 로컬 환경: Git 인증(자격 증명 관리자/SSH/토큰)과 저장소 URL·브랜치/태그를 확인하세요.",
-        "- 클라우드 환경: 비공개 저장소 `iruka41/vibe-core-41`에 대한 읽기 권한이 필요합니다.",
+        "- 원격 접근 확인: 기본 공개 저장소 `iruka41/vibe-core-41`의 네트워크·URL·브랜치/태그를 확인하세요. 비공개 포크 사용 시에만 읽기 권한 인증이 필요합니다.",
     ]
     if any(tok in lower for tok in ("authentication", "permission denied", "403", "401", "could not read username")):
         header = f"Git 인증 또는 권한 실패 (repo={repo}, ref={ref})."

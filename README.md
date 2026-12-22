@@ -218,6 +218,7 @@ python adapters/sync.py --project /path/to/project --apply --hook-mode copy
 - `v0.1.1`부터 `.agents/hooks.json`은 OS 무관 폴리글롯 래퍼(`run-hook.cmd`)를 호출하므로 Windows와 macOS/Linux 간 전환 시 `sync.py --apply`를 다시 실행하거나 `hooks.json`을 수정할 필요가 없습니다.
 - Windows(`cmd /c`)는 `py -3` → `python` → `python3`, macOS/Linux(`sh -c`)는 `python3` → `python` 순으로 Python 3을 자동 탐색해 `PYTHONUTF8=1`·`-S`로 실행합니다.
 - `.gitattributes`가 `*.cmd`·`*.sh`를 LF로 고정하며, POSIX 환경의 `copy` 모드는 `sync.py --apply` 시 `0o755` 권한을 부여하고 `relative` 모드는 Git에 `100755`로 기록된 `core/hooks/run-hook.cmd`를 직접 실행합니다.
+- **안티그래비티 클라우드(DevBox) 참고**: `AGENTS.md`·스킬·CLI 도구·원격 갱신(`--check`)은 정상 동작하지만, 현재 안티그래비티 클라우드(DevBox) 런타임은 `.agents/hooks.json`(`PreToolUse`/`PostToolUse`) 자동 실행을 지원하지 않으므로 클라우드 세션에서는 훅 자동 차단이 동작하지 않습니다(로컬 Windows/macOS 안티그래비티 및 그록 빌드 클라우드에서는 정상 동작).
 
 ## 자체 테스트
 

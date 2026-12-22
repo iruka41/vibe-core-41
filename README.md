@@ -25,7 +25,7 @@
    ```
 2. **동기화 적용**: 임시 폴더의 `adapters/sync.py`를 대상 프로젝트에 실행합니다(Windows: `python`, macOS/Linux: `python3`).
    ```bash
-   python <임시폴더>/adapters/sync.py --target . --hook-mode copy --apply
+   python <임시폴더>/adapters/sync.py --project . --hook-mode copy --apply
    ```
 3. **임시 폴더 삭제 및 검증**: 임시 폴더를 삭제한 뒤, 프로젝트 내부에 복사된 갱신 도구로 메타데이터 기록 및 `--check` 통과를 확인합니다.
    ```bash
@@ -42,10 +42,9 @@ vibe-core-41/
 ├── .gitattributes                  # *.cmd, *.sh LF 줄바꿈 고정
 ├── CHANGELOG.md
 ├── README.md
-├── VERSION                         # 0.4.0
+├── VERSION                         # 0.4.1
 ├── core/
 │   ├── rules/
-│   │   ├── 00-canary.md            # "vibe-core-41 확인" 질문 시 [VIBE-CORE-41-RULE-OK] 응답 규칙
 │   │   ├── 05-global-principles.md # OS 중립 전역 핵심 운영 원칙 5항목
 │   │   └── 10-anti-ai-slop.md      # 범용 안티-AI-슬롭 디자인 가드레일 규칙
 │   ├── skills/
@@ -53,8 +52,6 @@ vibe-core-41/
 │   │   │   └── SKILL.md            # 코드 지도·시각화·역의존 영향 분석 안내 스킬
 │   │   ├── vibe-core-41-design-lint/
 │   │   │   └── SKILL.md            # UI 작성·수정 후 design_lint.py 점검 안내 스킬
-│   │   ├── vibe-core-41-ping/
-│   │   │   └── SKILL.md            # 호출 시 [VIBE-CORE-41-SKILL-OK] 출력 스킬
 │   │   └── vibe-core-41-update/
 │   │       └── SKILL.md            # 원격 하네스 갱신(--dry-run/--apply/--check) 안내 스킬
 │   ├── hooks/
@@ -234,7 +231,7 @@ python3 -m unittest discover -s tests -v
 
 임시 테스트 프로젝트에 `.vibe-core-41/manifest.json`을 준비하고 `sync.py --apply`를 실행한 뒤 아래 4가지를 확인합니다.
 
-1. **Rule 카나리**: 에이전트에 `"vibe-core-41 확인"` 입력 → 응답 첫 줄 `[VIBE-CORE-41-RULE-OK]` 확인
-2. **Skill 카나리**: `"vibe-core-41-ping 스킬 호출"` 입력 → `[VIBE-CORE-41-SKILL-OK]` 출력 확인
-3. **Hook `deny`**: `.vibe-core-41-protected.txt` 수정 시도 → `PreToolUse` 차단(`deny`) 확인
-4. **Hook Git 안전 가드**: `git push` 실행 시도 → 차단(`deny`), `git clean` / `git merge` 실행 시도 → 강제 확인 프롬프트(`force_ask`) 확인
+1. **중앙 규칙 병합 (`05-global-principles.md`)**: 생성된 `AGENTS.md`의 `core-rules` 영역에 `05-global-principles.md`(`전역 핵심 운영 원칙`)와 `10-anti-ai-slop.md`가 순서대로 병합되었는지 확인합니다.
+2. **중앙 스킬 배포 (`vibe-core-41-update` 등)**: `.agents/skills/`에 `vibe-core-41-code-map`, `vibe-core-41-design-lint`, `vibe-core-41-update` 3종이 배치되고 `"vibe-core-41 업데이트해 줘"` 같은 요청에 `vibe-core-41-update` 스킬 절차(`--dry-run` → `--apply` → `--check`)로 응답하는지 확인합니다.
+3. **`PreToolUse` 가드 (`guard_engine.py`)**: `.vibe-core-41-protected.txt` 수정 및 `git push` 실행 시 차단(`deny`), `git clean` / `git merge` 실행 시 강제 확인 프롬프트(`force_ask`)가 동작하는지 확인합니다.
+4. **`PostToolUse` 자동 점검 (`post_check.py`)**: 문법 오류가 있는 `.py`/`.json` 파일 저장이나 `max_lines` 초과 파일 수정 직후 `PostToolUse` 경고가 반환되는지 확인합니다.

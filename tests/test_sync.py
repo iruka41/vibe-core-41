@@ -82,22 +82,14 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertIn("<!-- vibe-core-41:core-rules:end -->", agents_text)
             self.assertIn("<!-- vibe-core-41:project-rules:start -->", agents_text)
             self.assertIn("<!-- vibe-core-41:project-rules:end -->", agents_text)
-            self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
             self.assertIn("전역 핵심 운영 원칙", agents_text)
             self.assertIn("안티-AI-슬롭 디자인 가드레일", agents_text)
-            self.assertLess(
-                agents_text.index("[VIBE-CORE-41-RULE-OK]"),
-                agents_text.index("전역 핵심 운영 원칙"),
-            )
             self.assertLess(
                 agents_text.index("전역 핵심 운영 원칙"),
                 agents_text.index("안티-AI-슬롭 디자인 가드레일"),
             )
             self.assertIn("테스트 규칙이다.", agents_text)
 
-            skill_path = project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md"
-            self.assertTrue(skill_path.is_file())
-            self.assertIn("[VIBE-CORE-41-SKILL-OK]", skill_path.read_text(encoding="utf-8"))
             code_map_skill = project / ".agents" / "skills" / "vibe-core-41-code-map" / "SKILL.md"
             self.assertTrue(code_map_skill.is_file())
             self.assertIn("name: vibe-core-41-code-map", code_map_skill.read_text(encoding="utf-8"))
@@ -113,7 +105,6 @@ class SyncAdapterTests(unittest.TestCase):
             )
             self.assertIn("AGENTS.md", managed["files"])
             self.assertIn(".agents/hooks.json", managed["files"])
-            self.assertIn(".agents/skills/vibe-core-41-ping/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/vibe-core-41-code-map/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/vibe-core-41-design-lint/SKILL.md", managed["files"])
             self.assertIn(".agents/skills/vibe-core-41-update/SKILL.md", managed["files"])
@@ -122,10 +113,10 @@ class SyncAdapterTests(unittest.TestCase):
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
 
             # Drift causes --check to exit 1 without mutating the file.
-            _write_text(skill_path, "tampered\n")
+            _write_text(update_skill, "tampered\n")
             proc_check_drift = _run_sync("--project", str(project), "--check")
             self.assertEqual(proc_check_drift.returncode, 1)
-            self.assertEqual(skill_path.read_text(encoding="utf-8"), "tampered\n")
+            self.assertEqual(update_skill.read_text(encoding="utf-8"), "tampered\n")
 
     def test_existing_project_skill_preserved_on_apply_and_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -137,13 +128,13 @@ class SyncAdapterTests(unittest.TestCase):
             proc1 = _run_sync("--project", str(project), "--apply")
             self.assertEqual(proc1.returncode, 0, msg=proc1.stderr.decode("utf-8", errors="replace"))
             self.assertTrue(local_skill.is_file())
-            self.assertTrue((project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md").is_file())
+            self.assertTrue((project / ".agents" / "skills" / "vibe-core-41-update" / "SKILL.md").is_file())
 
-            # Remove core skills from selection; managed canary skill is cleaned up, local skill survives.
+            # Remove core skills from selection; managed core skill is cleaned up, local skill survives.
             _make_manifest(project, {"skills": {"core": []}})
             proc2 = _run_sync("--project", str(project), "--apply")
             self.assertEqual(proc2.returncode, 0, msg=proc2.stderr.decode("utf-8", errors="replace"))
-            self.assertFalse((project / ".agents" / "skills" / "vibe-core-41-ping").exists())
+            self.assertFalse((project / ".agents" / "skills" / "vibe-core-41-update").exists())
             self.assertTrue(local_skill.is_file())
             self.assertIn("name: local-skill", local_skill.read_text(encoding="utf-8"))
 
@@ -151,7 +142,7 @@ class SyncAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             _make_manifest(project)
-            unmanaged = project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md"
+            unmanaged = project / ".agents" / "skills" / "vibe-core-41-update" / "SKILL.md"
             _write_text(unmanaged, "custom user content\n")
 
             proc = _run_sync("--project", str(project), "--apply")
@@ -178,7 +169,7 @@ class SyncAdapterTests(unittest.TestCase):
 
             agents_text = (project / "AGENTS.md").read_text(encoding="utf-8")
             self.assertIn("유지되어야 한다.", agents_text)
-            self.assertIn("[VIBE-CORE-41-RULE-OK]", agents_text)
+            self.assertIn("전역 핵심 운영 원칙", agents_text)
 
     def test_hooks_json_identical_across_all_oses(self) -> None:
         for mode, expected_cmd, expected_post_cmd in (

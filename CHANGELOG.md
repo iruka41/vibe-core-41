@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-22
+
+- `README.md` 최초 도입 안내의 `adapters/sync.py --target .` 표기를 `--project .`으로 수정하고 하단 실증 확인 기준을 실제 중앙 규칙(`05-global-principles.md`)·스킬(`vibe-core-41-update` 등)·`PreToolUse`/`PostToolUse` 훅 기준으로 갱신
+- 초기 검증용 카나리 규칙(`core/rules/00-canary.md`) 및 카나리 스킬(`core/skills/vibe-core-41-ping/`) 제거
+- `tests/test_naming_consistency.py`, `tests/test_sync.py`, `tests/test_vibe_core_41_update.py`의 카나리 참조를 실제 중앙 규칙·스킬(`05-global-principles.md`, `vibe-core-41-update`) 기준으로 갱신
+
 ## [0.4.0] - 2026-12-22
 
 - 최소 비용 PostToolUse 자동 점검 훅 `core/hooks/post_check.py`(순수 Python 3.9+ stdlib, `-S` 안전, fail-open) 추가: `.py`(`ast.parse`)·`.json`(`json.loads`) 문법 오류 감지, 코드 파일 줄 수 제한 경고(기본 `700`, `.vibe-core-41/policy.json`의 `post_check.enabled`·`post_check.max_lines` 지원), 고신뢰 비밀키·토큰 9종 탐지(오탐 필터·원문 마스킹), Antigravity(`overwriteResult`)·Grok Build/Portable(`additional_context`) 하네스별 출력 분기

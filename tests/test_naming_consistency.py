@@ -58,7 +58,6 @@ class NamingConsistencyTests(unittest.TestCase):
         expected_skills = (
             "vibe-core-41-code-map",
             "vibe-core-41-design-lint",
-            "vibe-core-41-ping",
             "vibe-core-41-update",
         )
         actual_skills = sorted(p.name for p in skills_dir.iterdir() if p.is_dir())

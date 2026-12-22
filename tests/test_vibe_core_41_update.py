@@ -142,7 +142,7 @@ class VibeCoreUpdateTests(unittest.TestCase):
             self.assertEqual(proc_check_ok.returncode, 0, msg=proc_check_ok.stdout.decode("utf-8"))
 
             # Drift causes --check to exit 1.
-            _write_text(project / ".agents" / "skills" / "vibe-core-41-ping" / "SKILL.md", "tampered\n")
+            _write_text(project / ".agents" / "skills" / "vibe-core-41-update" / "SKILL.md", "tampered\n")
             proc_check_drift = _run_update(
                 "--project", str(project), "--repo", str(harness_repo), "--check"
             )
